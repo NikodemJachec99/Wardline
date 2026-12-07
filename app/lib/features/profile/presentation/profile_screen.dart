@@ -37,6 +37,7 @@ class ProfileScreen extends ConsumerWidget {
     void update(AppSettings Function(AppSettings) change) =>
         ref.read(settingsProvider.notifier).update(change);
 
+    final isDemo = ref.watch(demoRepositoryProvider) != null;
     final demoAccounts = [
       for (final role in UserRole.values)
         ?s.staff.where((m) => m.role == role).firstOrNull,
@@ -131,24 +132,29 @@ class ProfileScreen extends ConsumerWidget {
                 ],
               ),
             ],
-            const _GroupLabel('Demo'),
-            _Box(
-              children: [
-                _DemoRoleRow(
-                  accounts: demoAccounts,
-                  current: me,
-                  onPick: (m) => ref.read(sessionProvider.notifier).signInAs(m),
-                ),
-                _SwitchRow(
-                  title: 'Simulate offline',
-                  subtitle: "Shows cached data. Changes need a connection.",
-                  value: !conn.online,
-                  onChanged: (offline) => ref
-                      .read(connectivityProvider.notifier)
-                      .setOnline(!offline),
-                ),
-              ],
-            ),
+            // Demo data only: a real (Supabase) build has no role switch or
+            // simulated offline.
+            if (isDemo) ...[
+              const _GroupLabel('Demo'),
+              _Box(
+                children: [
+                  _DemoRoleRow(
+                    accounts: demoAccounts,
+                    current: me,
+                    onPick: (m) =>
+                        ref.read(sessionProvider.notifier).signInAs(m),
+                  ),
+                  _SwitchRow(
+                    title: 'Simulate offline',
+                    subtitle: "Shows cached data. Changes need a connection.",
+                    value: !conn.online,
+                    onChanged: (offline) => ref
+                        .read(connectivityProvider.notifier)
+                        .setOnline(!offline),
+                  ),
+                ],
+              ),
+            ],
             Padding(
               padding: EdgeInsets.fromLTRB(
                 t.space.gutter,
