@@ -18,7 +18,7 @@
 | `0001_schema.sql` | enumy, `locations`, `profiles`, `patients`, `location_history`, `status_history`, indeksy, `current_user_role()`, **RLS włączony bez polityk** (domyślnie wszystko zablokowane) | #14, #17 |
 | `0002_rls.sql` | read policies for `authenticated` on all 5 tables, all grants revoked from `anon`, write grants revoked from `authenticated` (PLAN §5.2). Append-only history: UPDATE/DELETE/TRUNCATE on both history tables fail with `PT403` for everyone, incl. the owner and `service_role` (#28) | #27, #28 |
 | `0003_rpc.sql` | `transfer_patient`, `set_patient_status` (PLAN §5.3) | #29, #30 |
-| `0004_realtime.sql` | **jeszcze nie ma**: publikacja realtime (PLAN §5.4) | #42 |
+| `0004_realtime.sql` | `patients`, `location_history`, `status_history` w publikacji `supabase_realtime` (PLAN §5.4). Realtime stosuje polityki SELECT z `0002` | #42 |
 
 RLS is on since `0001`. With `0002_rls.sql`, signed-in staff (`authenticated`) read all 5 tables and write nothing directly: a REST `PATCH /rest/v1/patients` fails with `permission denied` (42501). `anon` has no privileges at all. Writes go only through the `SECURITY DEFINER` RPCs in `0003`. Tests: `supabase/tests/0002_rls_test.sql`.
 
@@ -30,16 +30,24 @@ Supabase, organizacja zespołu, projekt **Wardline**:
 - URL: `https://fqbyyrsmmhyvlakacioj.supabase.co`
 - Klucz `anon` (publishable) bierzecie z panelu (Project Settings › API) do `app/.env.json`. `service_role` nigdy do aplikacji ani do repo.
 
-Wgrane: `0001`, `0003`. Historia migracji w chmurze ma wersje `0001` i `0003`.
-
-**`0002_rls.sql` (#27) is in the repo but not yet applied to the cloud project.** Apply it with the `db push --include-all` below once the PR is merged.
+Wgrane wszystkie: `0001`–`0004` (wersje w historii migracji = numery plików). Nowe migracje po merge'u:
 
 ```bash
 supabase link --project-ref fqbyyrsmmhyvlakacioj
-supabase db push --include-all   # --include-all, bo 0002 jest starsze niż wgrane 0003
+supabase db push
 ```
 
 Konta testowe w chmurze: `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` z panelu w `tools/seed_accounts/.env.local`, potem `bash tools/seed_accounts/seed_accounts.sh`.
+
+### Aplikacja na Supabase (#16, #17, #42)
+
+`app/.env.json` z `SUPABASE_URL` i kluczem publishable/anon → `flutter run --dart-define-from-file=.env.json` startuje na Supabase. Bez tego pliku aplikacja działa na danych demo (`assets/demo/sample-data.json`).
+
+- Logowanie: Supabase Auth (e-mail + hasło), potem wiersz z `profiles`. Konto bez profilu = brak dostępu. Sesja wraca po restarcie aplikacji.
+- Odczyt: 5 tabel po zalogowaniu (RLS), historia: ostatnie 1000 wpisów każdej tabeli.
+- Zapis: tylko RPC. `PT409` → refetch i ekran konfliktu z ostatnim zdarzeniem, bez retry. Brak odpowiedzi w 10 s → `TimeoutFailure` z tym samym `client_request_id` ("Check status").
+- Realtime: zmiana w `patients` / historii → refetch (debounce 250 ms). Zerwany kanał = offline; po powrocie pełny refetch.
+- Kod: `app/lib/data/supabase/`, `app/lib/data/auth/`. Testy: `app/test/data/supabase_*_test.dart`.
 
 ### Kontrakt RPC
 
