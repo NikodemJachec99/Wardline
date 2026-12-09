@@ -10,9 +10,10 @@ SIMULATION ONLY: every name and ID is fictional.
 The QR (and the NFC tag) holds ONLY the ID `HPT-XXXXXXXX` (docs/ID_FORMAT.md).
 Names are printed next to it for people, never encoded.
 
-Patients come from app/assets/demo/sample-data.json by default (the same data
-the app's demo mode shows). Once supabase/seed.sql exists, export the patients
-to CSV (columns: patient_code, name) and pass it with --input.
+Patients come from supabase/seed.sql by default: the 30 patients seeded in
+the Supabase project, so every printed card opens a real record. --input also
+takes the app's demo data (app/assets/demo/sample-data.json, 12 of the same
+patients) or a CSV export (columns: patient_code, name).
 
 Test tags for acceptance test 6 are always appended: an unknown ID
 (HPT-ZZZZZZZZ), a wrong format (HELLO), an empty tag and a URL.
@@ -34,7 +35,16 @@ import sys
 from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-DEFAULT_INPUT = ROOT / "app" / "assets" / "demo" / "sample-data.json"
+DEFAULT_INPUT = ROOT / "supabase" / "seed.sql"
+DEMO_INPUT = ROOT / "app" / "assets" / "demo" / "sample-data.json"
+
+# One patient row of seed.sql's VALUES list: ('HPT-…', 'First', 'Last', …).
+# SQL doubles a quote inside a string ('O''Brien'). Any case, so a badly
+# typed code is found and then rejected by the validation, not skipped.
+SEED_ROW_RE = re.compile(
+    r"\(\s*'(HPT-[^']*)'\s*,\s*'((?:[^']|'')*)'\s*,\s*'((?:[^']|'')*)'",
+    re.IGNORECASE,
+)
 DEFAULT_OUT = ROOT / "tools" / "generate_tags" / "out"
 FONT_DIR = ROOT / "app" / "assets" / "fonts"
 
@@ -60,6 +70,11 @@ def normalize(raw: str) -> str:
     return raw.strip().upper()
 
 
+def _sql_text(literal: str) -> str:
+    """The text of a SQL string literal's body: '' stands for one quote."""
+    return literal.replace("''", "'")
+
+
 def load_patients(path: pathlib.Path) -> list[Tag]:
     if path.suffix.lower() == ".json":
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -67,8 +82,14 @@ def load_patients(path: pathlib.Path) -> list[Tag]:
     elif path.suffix.lower() == ".csv":
         with path.open(encoding="utf-8-sig", newline="") as f:
             rows = [(r["patient_code"], r["name"]) for r in csv.DictReader(f)]
+    elif path.suffix.lower() == ".sql":
+        rows = [
+            (code, f"{_sql_text(first)} {_sql_text(last)}")
+            for code, first, last in SEED_ROW_RE.findall(
+                path.read_text(encoding="utf-8"))
+        ]
     else:
-        raise ValueError(f"{path}: expected .json or .csv")
+        raise ValueError(f"{path}: expected .sql, .json or .csv")
 
     tags: list[Tag] = []
     seen: set[str] = set()
@@ -214,8 +235,8 @@ def write_pdf(tags: list[Tag], path: pathlib.Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--input", type=pathlib.Path, default=DEFAULT_INPUT,
-                    help="patients as .json (sample-data format) or .csv "
-                         "(patient_code,name); default: app demo data")
+                    help="patients from seed.sql, .json (sample-data format) "
+                         "or .csv (patient_code,name); default: supabase/seed.sql")
     ap.add_argument("--out", type=pathlib.Path, default=DEFAULT_OUT,
                     help="output directory (default: tools/generate_tags/out)")
     ap.add_argument("--csv-only", action="store_true",
