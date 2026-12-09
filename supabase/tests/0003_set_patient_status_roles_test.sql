@@ -11,6 +11,14 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
 
+-- supabase/seed.sql fills the tables on `db reset` (#19). Start from empty
+-- ones; the rollback at the end of this file puts the seed data back.
+alter table public.location_history disable trigger lhist_no_truncate;
+alter table public.status_history   disable trigger shist_no_truncate;
+truncate public.status_history, public.location_history, public.patients, public.profiles, public.locations;
+alter table public.location_history enable trigger lhist_no_truncate;
+alter table public.status_history   enable trigger shist_no_truncate;
+
 -- Fixtures (as the test owner, bypassing RLS). Fictional data only.
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000000a1', 'nurse.test@wardline.test'),

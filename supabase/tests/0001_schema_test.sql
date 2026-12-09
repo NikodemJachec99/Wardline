@@ -3,6 +3,14 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(20);
 
+-- supabase/seed.sql fills the tables on `db reset` (#19). Start from empty
+-- ones; the rollback at the end of this file puts the seed data back.
+alter table public.location_history disable trigger lhist_no_truncate;
+alter table public.status_history   disable trigger shist_no_truncate;
+truncate public.status_history, public.location_history, public.patients, public.profiles, public.locations;
+alter table public.location_history enable trigger lhist_no_truncate;
+alter table public.status_history   enable trigger shist_no_truncate;
+
 select has_table('public', 'locations', 'locations exists');
 select has_table('public', 'profiles', 'profiles exists');
 select has_table('public', 'patients', 'patients exists');
