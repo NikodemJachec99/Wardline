@@ -11,6 +11,14 @@
 5. Skopiuj URL i **anon key** do `app/.env.json`. `service_role` nigdy nie trafia do aplikacji.
 6. `supabase test db` (pgTAP z `supabase/tests/`).
 
+Nowy projekt w chmurze od zera (np. drugi zespół albo projekt „demo”):
+
+1. Panel Supabase → New project (region `eu-west-2`). Zapisz `ref`.
+2. `supabase link --project-ref <ref>`, potem `supabase db push --include-seed` (migracje `0001`–`0005` + `seed.sql`; Realtime włączają migracje `0004` i `0005`).
+3. Konta: `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` z panelu do `tools/seed_accounts/.env.local`, `bash tools/seed_accounts/seed_accounts.sh` (ustawia hasła kontom z seeda).
+4. Aplikacja: URL i klucz publishable do `app/.env.json`; dla release'u te same dwie wartości jako repository variables (`SUPABASE_URL`, `SUPABASE_ANON_KEY`).
+5. Sprawdzenie: `bash tools/bypass_ui_test/bypass_ui.sh` (5 × PASS) i `python3 tools/concurrency_test/concurrency_test.py --rounds 3`.
+
 ## Migracje
 
 | Plik | Co | Issue |
@@ -139,6 +147,6 @@ Czego nie da się zrobić z repo (jednorazowo, na Macu):
 5. Wpisz poniżej, z jakiego konta podpisujemy build.
 6. Test na fizycznym iPhonie (XS lub nowszy): Scan → **Start scanning** → przyłóż tag → ID na ekranie.
 
-**Konto do podpisu:** _do uzupełnienia (imię, typ konta: Personal Team / Apple Developer Program)._
+**Konto do podpisu (9 grudnia 2026):** zespół nie ma płatnego Apple Developer Program. Na iPhonie z Personal Team działa wszystko poza NFC (QR tak). Testy NFC robimy na Androidzie. Kto dołoży płatne konto, wpisuje się tutaj.
 
 CI buduje iOS z `--no-codesign`, więc entitlement nie psuje pipeline'u.

@@ -116,3 +116,4 @@ The same rules run in CI on every PR (`supabase-db-test`, pgTAP):
 - `supabase/tests/0002_history_append_only_test.sql`: history edits → `PT403`, also for the owner and `service_role`
 - `supabase/tests/0003_set_patient_status_roles_test.sql`: only a doctor changes a status
 - `supabase/tests/0004_rls_and_rpc_test.sql`: role checks, PT404/409/422, idempotency, transfer effects
+- `supabase/tests/0005_admin_roles_test.sql`: only an admin changes roles, never their own, the change ends the person's sessions
