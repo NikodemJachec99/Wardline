@@ -16,7 +16,7 @@ This file is the record of what was tested, on which devices, with what result a
 | Realtime | `0004_realtime.sql` in the cloud; the app refetches on every change and after a reconnect. | — |
 | Hospital data | Test accounts exist (`nurse1/2`, `doctor1/2`, `admin`), departments and patients not yet: seed is #19. | 1–4, 6–8 on the cloud |
 | Offline cache | In memory only: offline after a restart shows the sign-in screen. Drift cache is #48. | 7 (after a restart) |
-| Concurrency script | `tools/concurrency_test` is a skeleton (#51). | 8 (script part) |
+| Concurrency script | `tools/concurrency_test/concurrency_test.py` (#51): nurse login, N parallel calls, checks 1 success / N−1 × PT409 / +1 history row. Needs seeded patients (#19). | — |
 | iOS NFC | Needs a paid Apple Developer account for the NFC capability ([BACKEND.md](BACKEND.md#ios-nfc-entitlement-issue-11)). | 1, 6 on iPhone |
 
 Every flow (scan, transfer, status, offline, conflict, live updates) is wired to the backend. Once the seed (#19) is in, all 8 tests can be run on phones against the cloud.
@@ -159,10 +159,10 @@ Proof: recording per platform.
 4. Turn airplane mode off → "Back online · synced hh:mm" and fresh data.
 Proof: recording.
 
-**8. Repeated send and parallel transfers.** Step 3 needs the concurrency script (#51).
+**8. Repeated send and parallel transfers.**
 1. Triple-tap **Confirm transfer** quickly → exactly one transfer: `select count(*) from location_history where client_request_id = '<id>';` → 1.
 2. iPhone `nurse1` and Android `nurse2` open the same patient, choose different departments and confirm at the same time → one sees the checkmark, the other the conflict screen ("Refresh and choose again"), never an automatic retry.
-3. `tools/concurrency_test` with 50 parallel calls → exactly 1 success, 49 × PT409, +1 history row.
+3. `python3 tools/concurrency_test/concurrency_test.py --calls 50 --rounds 3 --log concurrency.json` → every round: exactly 1 success, 49 × PT409, +1 history row ([README](../tools/concurrency_test/README.md)).
 Proof: recording of step 2, query result of step 1, script log of step 3.
 
 ## Automated tests
@@ -173,7 +173,8 @@ Proof: recording of step 2, query result of step 1, script log of step 3.
 | Golden images | part of `flutter test` | **CI only** (`ubuntu-latest`) | pixel snapshots of widgets and screens; they were generated on Linux and fail on Windows and macOS because fonts render differently, so run them in CI or regenerate on Linux |
 | pgTAP | `supabase test db` | local with Docker, CI `supabase-db-test` | schema, `patient_code` CHECK, RPC privileges (`0001_schema_test.sql`); read policies and no direct writes (`0002_rls_test.sql`), append-only history (`0002_history_append_only_test.sql`), only a doctor changes status (`0003_set_patient_status_roles_test.sql`), RLS + RPC idempotency and PT409 (`0004_rls_and_rpc_test.sql`), Realtime publication (`0004_realtime_test.sql`) |
 | Python | `python -m unittest discover tools/generate_tags` | local | tag CSV and QR sheet generator |
-| Concurrency | `tools/concurrency_test` | local / demo | skeleton (#51), see test 8 |
+| Concurrency | `python3 tools/concurrency_test/concurrency_test.py` | against the cloud, demo day | 50 parallel `transfer_patient` → 1 success, 49 × PT409, +1 history row (test 8) |
+| Python (concurrency) | `python3 -m unittest discover -s tools/concurrency_test` | local | the script's counting and pass/fail logic, incl. a lost-update fake |
 
 ## Known limitations
 
