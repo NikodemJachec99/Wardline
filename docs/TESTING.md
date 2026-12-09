@@ -11,15 +11,15 @@ This file is the record of what was tested, on which devices, with what result a
 | Area | State | Blocks tests |
 |---|---|---|
 | App | Full app on the Supabase cloud project (#105): Supabase Auth sign-in + profile, reads under RLS, writes only through the RPCs, PT409 conflict screen, timeout with the same `client_request_id`. Without `app/.env.json` it falls back to bundled sample data. | — |
-| Schema and RPCs | In the cloud project: `0001_schema.sql`–`0004_realtime.sql` (role checks, PT401/403/404/409/422, idempotency). | — |
+| Schema and RPCs | In the cloud project: `0001_schema.sql`–`0005_admin_roles.sql` (role checks, PT401/403/404/409/422, idempotency, admin role change). | — |
 | RLS | `0002_rls.sql` in the cloud: signed-in staff read the 5 tables, nobody writes directly (`42501`), history is append-only. | — |
-| Realtime | `0004_realtime.sql` in the cloud; the app refetches on every change and after a reconnect. | — |
-| Hospital data | Test accounts exist (`nurse1/2`, `doctor1/2`, `admin`), departments and patients not yet: seed is #19. | 1–4, 6–8 on the cloud |
-| Offline cache | In memory only: offline after a restart shows the sign-in screen. Drift cache is #48. | 7 (after a restart) |
-| Concurrency script | `tools/concurrency_test/concurrency_test.py` (#51): nurse login, N parallel calls, checks 1 success / N−1 × PT409 / +1 history row. Needs seeded patients (#19). | — |
-| iOS NFC | Needs a paid Apple Developer account for the NFC capability ([BACKEND.md](BACKEND.md#ios-nfc-entitlement-issue-11)). | 1, 6 on iPhone |
+| Realtime | `0004_realtime.sql` + profiles in `0005`; the app refetches on every change and after a reconnect. | — |
+| Hospital data | Seed loaded in the cloud (#112): 12 wards, 30 patients with history. Test accounts `nurse1/2`, `doctor1/2`, `admin` with home wards, password in the [README](../README.md#testing-on-phones). | — |
+| Offline cache | Drift on the device (#48): offline after a restart shows the last synced state with its time. Device network loss switches to offline immediately (#49). | — |
+| Concurrency script | `tools/concurrency_test/concurrency_test.py` (#51): nurse login, N parallel calls, checks 1 success / N−1 × PT409 / +1 history row. | — |
+| iOS NFC | Needs a paid Apple Developer account for the NFC capability ([BACKEND.md](BACKEND.md#ios-nfc-entitlement-issue-11)). Free Apple ID: remove the capability locally and test with QR. | 1, 6 on iPhone |
 
-Every flow (scan, transfer, status, offline, conflict, live updates) is wired to the backend. Once the seed (#19) is in, all 8 tests can be run on phones against the cloud.
+Every flow (scan, transfer, status, offline, conflict, live updates) is wired to the backend and the cloud has data: all 8 tests can be run on phones now.
 
 ## Device matrix
 
