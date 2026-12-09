@@ -6,9 +6,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/wl/wl.dart';
+import '../../data/auth/auth_gateway.dart';
 import '../../data/demo/demo_hospital_repository.dart';
 import '../../data/demo/demo_seed.dart';
 import '../../data/hospital_repository.dart';
+import '../../data/supabase/supabase_hospital_repository.dart';
+import '../../domain/failures.dart';
 import '../../domain/models.dart';
 
 /// Overridden in main() (and in tests) with a ready repository.
@@ -54,13 +57,45 @@ final sessionProvider = NotifierProvider<SessionController, StaffMember?>(
   SessionController.new,
 );
 
+/// Supabase Auth in a real build (main.dart); null = demo accounts.
+final authGatewayProvider = Provider<AuthGateway?>((ref) => null);
+
 class SessionController extends Notifier<StaffMember?> {
   @override
-  StaffMember? build() => null;
+  StaffMember? build() {
+    final auth = ref.watch(authGatewayProvider);
+    if (auth != null) {
+      // Session ended elsewhere (expired, revoked): back to the login screen.
+      final sub = auth.userChanges.listen((u) {
+        if (u == null && state != null) unawaited(_forget());
+      });
+      ref.onDispose(sub.cancel);
+      final restored = auth.currentUser;
+      if (restored != null) {
+        unawaited(Future.microtask(() => _restore(restored)));
+      }
+    }
+    return null;
+  }
 
-  /// Demo sign-in: fictional accounts from the sample data, password
-  /// [DemoSeed.demoPassword]. Returns false for wrong credentials.
+  /// Supabase: GoTrue sign-in, then the staff row from `profiles`.
+  /// Demo: fictional accounts from the sample data, password
+  /// [DemoSeed.demoPassword]. Returns false for wrong credentials; throws
+  /// without a connection.
   Future<bool> signIn(String email, String password) async {
+    final auth = ref.read(authGatewayProvider);
+    if (auth != null) {
+      final user = await auth.signIn(email, password);
+      if (user == null) return false;
+      final member = await _resolve(user);
+      if (member == null) {
+        // Auth account without a staff profile: not a Wardline user.
+        await auth.signOut();
+        return false;
+      }
+      state = member;
+      return true;
+    }
     final online =
         ref.read(connectivityProvider).state != WlConnectionState.offline;
     await Future<void>.delayed(const Duration(milliseconds: 600));
@@ -76,10 +111,49 @@ class SessionController extends Notifier<StaffMember?> {
     return false;
   }
 
+  /// Loads the hospital (RLS lets us read only now) and finds our profile.
+  Future<StaffMember?> _resolve(AuthUser user) async {
+    final repo = ref.read(hospitalRepositoryProvider);
+    await repo.refresh();
+    for (final s in repo.current.staff) {
+      if (s.id == user.id) {
+        return StaffMember(
+          id: s.id,
+          name: s.name,
+          role: s.role,
+          email: user.email,
+          homeDepartment: s.homeDepartment,
+          shiftLabel: s.shiftLabel,
+        );
+      }
+    }
+    return null;
+  }
+
+  Future<void> _restore(AuthUser user) async {
+    try {
+      final member = await _resolve(user);
+      if (member != null) state = member;
+    } on WlFailure {
+      // Offline on start: stay on the login screen until there is a
+      // connection (the offline cache is issue #48).
+    }
+  }
+
   /// Demo only: switch role without typing (Profile › Demo).
   void signInAs(StaffMember member) => state = member;
 
-  void signOut() => state = null;
+  Future<void> signOut() async {
+    state = null;
+    await ref.read(authGatewayProvider)?.signOut();
+    await _forget();
+  }
+
+  Future<void> _forget() async {
+    state = null;
+    final repo = ref.read(hospitalRepositoryProvider);
+    if (repo is SupabaseHospitalRepository) await repo.clear();
+  }
 }
 
 // ----------------------------------------------------------- connectivity
@@ -111,6 +185,11 @@ class ConnectivityController extends Notifier<ConnectivityStatus> {
   @override
   ConnectivityStatus build() {
     ref.onDispose(() => _clearBackOnline?.cancel());
+    final repo = ref.watch(hospitalRepositoryProvider);
+    if (repo is SupabaseHospitalRepository) {
+      final sub = repo.connection.listen(_onChannel);
+      ref.onDispose(sub.cancel);
+    }
     ref.listen(hospitalProvider, (_, s) {
       if (state.online) {
         state = ConnectivityStatus(
@@ -126,8 +205,32 @@ class ConnectivityController extends Notifier<ConnectivityStatus> {
     );
   }
 
-  /// Demo toggle (Profile › Demo, admin Demo mode). A real build listens to
-  /// the OS and the Realtime channel instead.
+  /// Supabase: the Realtime channel dropped or came back. The repository
+  /// refetches everything on its own after a reconnect.
+  void _onChannel(bool up) {
+    if (!up) {
+      if (state.online) {
+        state = ConnectivityStatus(
+          state: WlConnectionState.offline,
+          syncedAt: state.syncedAt,
+        );
+      }
+      return;
+    }
+    if (state.online) return;
+    state = ConnectivityStatus(
+      state: WlConnectionState.live,
+      syncedAt: ref.read(hospitalRepositoryProvider).current.syncedAt,
+      backOnlineAt: DateTime.now(),
+    );
+    _clearBackOnline?.cancel();
+    _clearBackOnline = Timer(const Duration(seconds: 3), () {
+      state = ConnectivityStatus(state: state.state, syncedAt: state.syncedAt);
+    });
+  }
+
+  /// Demo toggle (Profile › Demo, admin Demo mode). A real build follows the
+  /// Realtime channel instead ([_onChannel]).
   Future<void> setOnline(bool online) async {
     final demo = ref.read(demoRepositoryProvider);
     if (!online) {
