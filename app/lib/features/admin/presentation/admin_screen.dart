@@ -1,7 +1,7 @@
 // Admin panel (design/canvas/Admin.dc.html): staff accounts with role
 // labels, role sheet (own role read-only), Program NFC tag, Print cards &
-// QR, and the entry to Demo mode. Admin only: the router redirects
-// everyone else, and the backend checks again.
+// QR, and (demo data only) the entry to Demo mode. Admin only: the router
+// redirects everyone else, and the backend checks again (set_staff_role).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +11,7 @@ import '../../../app/router.dart';
 import '../../../app/state/providers.dart';
 import '../../../core/theme/wl_tokens.dart';
 import '../../../core/widgets/wl/wl.dart';
+import '../../../domain/failures.dart';
 import '../../../domain/models.dart';
 import '../../dashboard/presentation/widgets/dashboard_parts.dart';
 import '../application/admin_state.dart';
@@ -34,6 +35,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     final c = t.colors;
     final me = ref.watch(sessionProvider);
     final staff = ref.watch(adminStaffProvider);
+    // Showcase scenarios run on demo data only (PLAN 9.16).
+    final isDemo = ref.watch(demoRepositoryProvider) != null;
     final q = _query.trim().toLowerCase();
     final shown =
         [
@@ -160,11 +163,12 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                       ),
                     ),
                   ),
-                  (
-                    icon: WlIcons.play,
-                    label: 'Showcase',
-                    onTap: () => context.push(Routes.demo),
-                  ),
+                  if (isDemo)
+                    (
+                      icon: WlIcons.play,
+                      label: 'Showcase',
+                      onTap: () => context.push(Routes.demo),
+                    ),
                 ],
               ),
             ),
@@ -280,16 +284,33 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
     if (_saving) return;
     setState(() => _saving = true);
     widget.busy.value = true;
-    await ref
-        .read(staffRoleOverridesProvider.notifier)
-        .save(widget.member.id, _role);
+    final isDemo = ref.read(demoRepositoryProvider) != null;
+    try {
+      await ref
+          .read(staffRoleOverridesProvider.notifier)
+          .save(widget.member.id, _role);
+    } on WlFailure {
+      // Success only after the server answered; nothing changed.
+      if (!mounted) return;
+      widget.busy.value = false;
+      setState(() => _saving = false);
+      showWlToast(
+        context,
+        title: 'Role not saved',
+        body: 'Check the connection and try again.',
+        tone: WlToastTone.danger,
+      );
+      return;
+    }
     if (!mounted) return;
     widget.busy.value = false;
     final nav = Navigator.of(context);
     showWlToast(
       context,
       title: '${widget.member.name} is now ${roleLabel(_role)}',
-      body: 'Simulation · saved on this device only',
+      body: isDemo
+          ? 'Simulation · saved on this device only'
+          : 'Signed out on their devices',
     );
     nav.pop();
   }
@@ -351,9 +372,11 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
             ),
           ),
           SizedBox(height: t.space.xxs),
-          const SimulationNote(
-            'Applies immediately and signs the person out. Simulation: '
-            'saved on this device only.',
+          SimulationNote(
+            ref.watch(demoRepositoryProvider) != null
+                ? 'Applies immediately and signs the person out. Simulation: '
+                      'saved on this device only.'
+                : 'Applies immediately and signs the person out.',
           ),
           SizedBox(height: t.space.sm + 2),
           if (online)

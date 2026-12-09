@@ -19,11 +19,42 @@ Mobile app for hospital staff: scan a patient wristband (NFC or QR) to open the 
 
 ## Status
 
-Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0004` are applied in the cloud and covered by pgTAP in CI. Still to come: hospital seed data (#19), offline cache (#48), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
+Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0005` are applied in the cloud and covered by pgTAP in CI. Admins change roles for real (`set_staff_role`, the person is signed out). Still to come: hospital seed data (#19), offline cache (#48), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
 
 Without `app/.env.json` the app starts on bundled sample data (`app/assets/demo/sample-data.json`) with demo controls, useful for UI work and golden tests. With it, it runs against Supabase.
 
 Core rules: a scan only **opens** a patient, it never changes the location. A transfer is an atomic RPC (`transfer_patient`) with idempotency (`client_request_id`) and conflict control (`expected_version`). Permissions are enforced by the database (RLS + RPC), the UI only mirrors them.
+
+## Testing on phones
+
+The cloud project has five test accounts. Sign in with different ones on several phones at once and check who sees what: a nurse's transfer shows up live on the doctor's phone, an admin's role change signs that person out.
+
+| Account | Role | Name in the app |
+|---|---|---|
+| `admin@wardline.test` | Admin | Katarzyna Wilk |
+| `nurse1@wardline.test` | Nurse | Anna Nowak |
+| `nurse2@wardline.test` | Nurse | Marek Kowal |
+| `doctor1@wardline.test` | Doctor | Dr Piotr Zając |
+| `doctor2@wardline.test` | Doctor | Dr Julia Wróbel |
+
+Password for all five: `Wardline-Test-2026`
+
+> These are throwaway test accounts on fictional data, and this repository is public: anyone who reads this can sign in. If someone messes with the data, reset the passwords (SQL in [docs/BACKEND.md](docs/BACKEND.md#konta-testowe)) and stop listing them here.
+
+What each role can do: Nurse moves patients, Doctor changes status, Admin manages staff roles (not patients). Nobody can change their own role.
+
+**Android:** download the APK from the latest [release](https://github.com/NikodemJachec99/Wardline/releases) on the phone and allow installing from unknown sources. Release APKs are built against the cloud project. Or plug the phone in and use `flutter run` as below.
+
+**iPhone:** no installable file without a paid Apple developer account. Plug the iPhone into a Mac, open `app/ios/Runner.xcworkspace` once to pick your team for signing, then `flutter run -d <id> --dart-define-from-file=.env.json`. A free Apple ID (Personal Team) cannot sign the NFC capability: remove "Near Field Communication Tag Reading" locally in Xcode (don't commit that), then QR scanning works and the app runs for 7 days. NFC on iPhone needs the paid Apple Developer Program, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-issue-11).
+
+`app/.env.json` for the cloud project (the publishable key is public by design; the `service_role` key never goes here):
+
+```json
+{
+  "SUPABASE_URL": "https://fqbyyrsmmhyvlakacioj.supabase.co",
+  "SUPABASE_ANON_KEY": "sb_publishable_DJ6NOCTkKYLk5BBLeA9jyA_mWIdHneA"
+}
+```
 
 ## Repository layout
 
