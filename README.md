@@ -12,10 +12,16 @@ Mobile app for hospital staff: scan a patient wristband (NFC or QR) to open the 
 
 | Layer | Tech |
 |---|---|
-| App | Flutter + Dart, Riverpod, go_router, Drift (SQLite cache) |
+| App | Flutter + Dart, Riverpod, go_router; offline cache with Drift (SQLite) is in progress (#48) |
 | Backend | Supabase: Postgres, Auth, RLS, RPC, Realtime |
 | Identification | `nfc_manager` (NTAG213, NDEF Text), `mobile_scanner` (QR) |
 | CI | GitHub Actions: analyze, tests, Android APK, iOS build (no codesign), pgTAP |
+
+## Status
+
+Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0004` are applied in the cloud and covered by pgTAP in CI. Still to come: hospital seed data (#19), offline cache (#48), concurrency script (#51), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
+
+Without `app/.env.json` the app starts on bundled sample data (`app/assets/demo/sample-data.json`) with demo controls, useful for UI work and golden tests. With it, it runs against Supabase.
 
 Core rules: a scan only **opens** a patient, it never changes the location. A transfer is an atomic RPC (`transfer_patient`) with idempotency (`client_request_id`) and conflict control (`expected_version`). Permissions are enforced by the database (RLS + RPC), the UI only mirrors them.
 
@@ -51,11 +57,11 @@ flutter run --dart-define-from-file=.env.json
 
 Run on a physical device: plug it in, `flutter devices`, then `flutter run -d <id> --dart-define-from-file=.env.json`. NFC needs a real phone. iOS also needs the NFC entitlement, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-krok-ręczny).
 
-Local backend (once migrations exist):
+Local backend:
 
 ```bash
 supabase start        # from the repo root, needs Docker
-supabase db reset     # migrations + seed.sql
+supabase db reset     # migrations (+ seed.sql once #19 lands)
 supabase test db      # pgTAP
 ```
 
