@@ -1,4 +1,4 @@
-// DemoHospitalRepository.createPatient mirrors RPC create_patient (0006):
+// DemoHospitalRepository.createPatient mirrors RPC create_patient (0007):
 // Nurse and Doctor yes, Admin no; generated or scanned code; CODE_TAKEN;
 // idempotent by request id; admission rows in both histories.
 

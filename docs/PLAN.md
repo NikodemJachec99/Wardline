@@ -133,7 +133,7 @@
 | Nadawanie ról | ❌ | ❌ | ✅ (RPC `set_staff_role`) | ❌ |
 | Edycja/usuwanie historii | ❌ | ❌ | ❌ | ❌ |
 | Notatki medyczne (rozszerzenie) | dodaje | dodaje | odczyt | ❌ |
-| Dodawanie pacjenta (rozszerzenie, RPC `create_patient`, 0006) | ✅ | ✅ | ❌ | ❌ |
+| Dodawanie pacjenta (rozszerzenie, RPC `create_patient`, 0007) | ✅ | ✅ | ❌ | ❌ |
 | Programowanie tagów (rozszerzenie) | ✅ | ✅ | ✅ | ❌ |
 | Tryb demo / reset danych (rozszerzenie) | ❌ | ❌ | ✅ | ❌ |
 
@@ -736,7 +736,7 @@ alter view peak_hours set (security_invoker = on);
 | 9.1 | **Dashboard szpitala** | Liczba pacjentów na poszczególnych oddziałach, statystyki przyjęć i wypisów oraz podsumowanie aktualnego obłożenia. | Tylko odczyty (`dept_stats`), zero nowych ścieżek zapisu. Tanie i bezpieczne — robić pierwsze. |
 | 9.2 | **Notatki medyczne** | Dodawanie notatek do pacjenta z informacją o autorze, dacie utworzenia i odpowiednimi uprawnieniami. | Tabela `clinical_notes(note_id, patient_id, text, created_at default now(), created_by)`; RPC `add_note` (Nurse i Doctor), brak edycji/usuwania (append-only, jak historia). Tekst fikcyjny. |
 | 9.3 | **Panel administratora** | Zarządzanie kontami personelu, rolami i dostępem do systemu. | RPC `set_staff_role` (`SECURITY DEFINER`, migracja 0005) sprawdza czy wywołujący ma `role='admin'`; zastąpiło planowaną Edge Function `admin-set-role` (ta sama gwarancja, bez `service_role`). Admin nie może zmienić **własnej** roli. Zmiana kończy sesje osoby. |
-| 9.4 | **Programowanie tagów NFC** | Przypisywanie i zapisywanie identyfikatorów pacjentów bezpośrednio z aplikacji. | `Ndef.write(NdefMessage([NdefRecord.createText(code)]))`; weryfikacja odczytem po zapisie; **nie blokować tagów** (lock jest nieodwracalny). Zrobione: `features/scan/data/nfc_writer.dart`, tag z ID innego pacjenta nie jest nadpisywany. Razem z dodawaniem pacjenta przez Nurse i Doctor (RPC `create_patient`, migracja 0006): formularz z listy pacjentów albo ze skanu nieznanego kodu, potem zapis ID na pustą naklejkę; telefon bez NFC pokazuje QR. |
+| 9.4 | **Programowanie tagów NFC** | Przypisywanie i zapisywanie identyfikatorów pacjentów bezpośrednio z aplikacji. | `Ndef.write(NdefMessage([NdefRecord.createText(code)]))`; weryfikacja odczytem po zapisie; **nie blokować tagów** (lock jest nieodwracalny). Zrobione: `features/scan/data/nfc_writer.dart`, tag z ID innego pacjenta nie jest nadpisywany. Razem z dodawaniem pacjenta przez Nurse i Doctor (RPC `create_patient`, migracja 0007): formularz z listy pacjentów albo ze skanu nieznanego kodu, potem zapis ID na pustą naklejkę; telefon bez NFC pokazuje QR. |
 | 9.5 | **Obsługa dodatkowych formatów kodów kreskowych** | Identyfikacja pacjentów innymi standardami kodów. | `mobile_scanner` formaty: Code128, DataMatrix, PDF417, Aztec; ten sam parser identyfikatora. |
 | 9.6 | **Pełny tryb offline z późniejszą synchronizacją** | Edycja danych i rejestrowanie transferów bez internetu, lokalny zapis operacji, synchronizacja po odzyskaniu połączenia, z wykrywaniem i rozwiązywaniem konfliktów. | Sekcja 6.2. Flaga, domyślnie OFF. Najbardziej ryzykowne rozszerzenie — robić ostatnie. |
 | 9.7 | **Interaktywna mapa szpitala** | Schemat pięter i oddziałów z liczbą pacjentów oraz ich ostatnio zarejestrowanymi lokalizacjami. | Sekcja 8. |

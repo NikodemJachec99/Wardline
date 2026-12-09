@@ -1,4 +1,4 @@
-// Add patient (Nurse, Doctor; migration 0006) and the paths into it:
+// Add patient (Nurse, Doctor; migration 0007) and the paths into it:
 // Patients "+" and a scan of an unknown, valid ID. Then Program wristband
 // writes the new ID and reads it back.
 

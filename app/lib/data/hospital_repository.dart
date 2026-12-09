@@ -88,7 +88,7 @@ abstract interface class HospitalRepository {
     String? reason,
   });
 
-  /// RPC `create_patient(…)` (migration 0006). Nurse or Doctor admits a new
+  /// RPC `create_patient(…)` (migration 0007). Nurse or Doctor admits a new
   /// patient to [location]. [code] comes from a scanned card; null = the
   /// server picks a free one. Throws a WlFailure; a code someone already has
   /// is `InvalidRequestFailure(codeTaken)`.

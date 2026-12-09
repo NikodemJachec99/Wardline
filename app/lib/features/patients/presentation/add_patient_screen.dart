@@ -1,4 +1,4 @@
-// Add patient (Nurse and Doctor, migration 0006). Opened from the Patients
+// Add patient (Nurse and Doctor, migration 0007). Opened from the Patients
 // list or from a scan of an unknown, valid code (the scan itself still wrote
 // nothing). Success only after the server answers; one client_request_id
 // per form, reused when the user retries after a timeout. Offline the

@@ -150,7 +150,7 @@ Strings taken from the artboards (or written where no artboard had one) while bu
 | `admin.role.failed.body` | Check the connection and try again. |
 
 ## Add patient and Program wristband
-Added with migration 0006 (Nurse and Doctor admit a patient, then write the ID to a blank tag). Code: `app/lib/features/patients/presentation/add_patient_copy.dart`.
+Added with migration 0007 (Nurse and Doctor admit a patient, then write the ID to a blank tag). Code: `app/lib/features/patients/presentation/add_patient_copy.dart`.
 
 | Key | Text |
 |---|---|

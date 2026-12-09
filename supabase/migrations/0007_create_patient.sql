@@ -1,4 +1,4 @@
--- 0006_create_patient.sql — a nurse or a doctor admits a new patient.
+-- 0007_create_patient.sql — a nurse or a doctor admits a new patient.
 -- SIMULATION ONLY: fictional patients.
 --
 -- PLAN §2.2 extension ("Dodawanie pacjenta": Nurse yes, Doctor yes, Admin no).

@@ -1,4 +1,4 @@
--- Adding a patient (migration 0006): nurse and doctor yes, admin and anon no.
+-- Adding a patient (migration 0007): nurse and doctor yes, admin and anon no.
 -- The server picks a free code or takes one from a scanned card, writes the
 -- admission into both history tables, and a retry with the same request id
 -- returns the same patient. Run with `supabase test db`.
