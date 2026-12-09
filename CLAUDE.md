@@ -4,7 +4,7 @@ Szpitalna aplikacja do śledzenia pacjentów (Flutter iOS + Android, Supabase). 
 
 ## Design jest obowiązkowy
 
-**Przed każdą pracą dotykającą UI, tekstów, ekranów, widgetów, animacji, nawigacji, dostępności albo flow użytkownika wczytaj skill `wardline-design`** (`.agents/skills/wardline-design/SKILL.md`) i trzymaj się go. Dotyczy też review PR i planowania issue. Nie wymyślasz własnych kolorów, odstępów, tekstów ani układów: wszystko jest w `design/` i `app/lib/core/theme/wl_tokens.dart`.
+**Zawsze, przy każdym rozwijaniu tej aplikacji, najpierw wczytaj skill `wardline-design`** (`.agents/skills/wardline-design/SKILL.md`) i trzymaj się go. Bez wyjątków: UI, teksty, ekrany, widgety, animacje, nawigacja, dostępność, flow użytkownika, a także backend, testy, review PR i planowanie issue. Nie wymyślasz własnych kolorów, odstępów, tekstów ani układów: wszystko jest w `design/` i `app/lib/core/theme/wl_tokens.dart`.
 
 Skill leży w `.agents/skills/wardline-design/` (standard Agent Skills, czytają go też Codex, Copilot, Gemini CLI, Cursor). Claude Code czyta tylko `.claude/skills/`, więc hook `SessionStart` z `.claude/settings.json` przy każdym starcie sesji kopiuje go tam skryptem `tools/sync-agent-skills.sh`. Kopia w `.claude/skills/` jest lokalna i w `.gitignore`: **edytujesz tylko `.agents/skills/`**. Jeśli skill nie pojawia się na liście, uruchom `bash tools/sync-agent-skills.sh` albo przeczytaj `SKILL.md` bezpośrednio z `.agents/skills/wardline-design/`.
 
