@@ -1,12 +1,15 @@
 // HospitalRepository on Supabase (issues #16, #42). Reads = the five tables
 // under RLS; writes = only the two RPCs (docs/PLAN.md §5.3); Realtime ticks
 // trigger a refetch, and a reconnect does a full refetch because Realtime
-// does not replay missed events (PLAN §5.4).
+// does not replay missed events (PLAN §5.4). Every successful fetch is also
+// written to the offline cache (#48); without a connection and with nothing
+// in memory, reads come from that cache (read only, PLAN §6.1).
 
 import 'dart:async';
 
 import '../../domain/failures.dart';
 import '../../domain/models.dart';
+import '../cache/hospital_cache.dart';
 import '../hospital_repository.dart';
 import 'hospital_backend.dart';
 import 'hospital_rows.dart';
@@ -18,6 +21,7 @@ class SupabaseHospitalRepository implements HospitalRepository {
     DateTime Function()? clock,
     this.realtimeDebounce = const Duration(milliseconds: 250),
     this.rpcTimeoutAfter = rpcTimeout,
+    this._cache,
   }) : _clock = clock ?? DateTime.now {
     _current = _empty();
     _subs.add(_backend.changes.listen((_) => _scheduleRefresh()));
@@ -25,6 +29,7 @@ class SupabaseHospitalRepository implements HospitalRepository {
   }
 
   final HospitalBackend _backend;
+  final HospitalCache? _cache;
   final DateTime Function() _clock;
   final Duration realtimeDebounce;
   final Duration rpcTimeoutAfter;
@@ -40,6 +45,7 @@ class SupabaseHospitalRepository implements HospitalRepository {
   bool _loaded = false;
   bool _active = false;
   bool _channelUp = true;
+  bool _servingCache = false;
   Timer? _debounce;
   Future<void>? _inFlight;
 
@@ -51,8 +57,12 @@ class SupabaseHospitalRepository implements HospitalRepository {
     syncedAt: _clock(),
   );
 
-  /// Realtime channel state while signed in (true = live).
+  /// Realtime channel state while signed in (true = live). Also false while
+  /// the data comes from the offline cache.
   Stream<bool> get connection => _online.stream;
+
+  /// True while the snapshot is the offline cache, not a server answer.
+  bool get servingCache => _servingCache;
 
   @override
   HospitalSnapshot get current => _current;
@@ -79,7 +89,9 @@ class SupabaseHospitalRepository implements HospitalRepository {
     try {
       rows = await _backend.fetchAll().timeout(fetchTimeout);
     } catch (e) {
-      throw failureFromError(e);
+      final failure = failureFromError(e);
+      if (failure is OfflineFailure && !_loaded && await _loadCache()) return;
+      throw failure;
     }
     final previous = {for (final e in _current.events) e.id};
     var lastRemote = _current.lastRemoteEvent;
@@ -94,10 +106,7 @@ class SupabaseHospitalRepository implements HospitalRepository {
       }
     }
     _loaded = true;
-    if (!_active) {
-      _active = true;
-      _backend.subscribe();
-    }
+    _startRealtime();
     _emit(
       HospitalSnapshot(
         departments: next.departments,
@@ -108,6 +117,46 @@ class SupabaseHospitalRepository implements HospitalRepository {
         lastRemoteEvent: lastRemote,
       ),
     );
+    if (_servingCache) {
+      _servingCache = false;
+      if (!_online.isClosed) _online.add(true);
+    }
+    unawaited(_saveCache(rows, next.syncedAt));
+  }
+
+  void _startRealtime() {
+    if (_active) return;
+    _active = true;
+    _backend.subscribe();
+  }
+
+  /// Offline with nothing in memory: show the last synced data. Realtime is
+  /// still started, so the channel coming back triggers a full refetch.
+  /// Not counted as loaded: the first real fetch is not "news" (no toast for
+  /// changes made while this phone was offline).
+  Future<bool> _loadCache() async {
+    final CachedHospital? cached;
+    try {
+      cached = await _cache?.load();
+    } catch (_) {
+      return false; // a broken cache is the same as no cache
+    }
+    if (cached == null) return false;
+    _servingCache = true;
+    _channelUp = false;
+    _startRealtime();
+    _emit(snapshotFromRows(cached.rows, syncedAt: cached.syncedAt));
+    if (!_online.isClosed) _online.add(false);
+    return true;
+  }
+
+  Future<void> _saveCache(HospitalRows rows, DateTime syncedAt) async {
+    if (!_active) return; // signed out meanwhile: keep the cache empty
+    try {
+      await _cache?.save(rows, syncedAt);
+    } catch (_) {
+      // The cache is best effort; the app works without it.
+    }
   }
 
   void _scheduleRefresh() {
@@ -142,8 +191,12 @@ class SupabaseHospitalRepository implements HospitalRepository {
     _active = false;
     _loaded = false;
     _channelUp = true;
+    _servingCache = false;
     _own.clear();
     await _backend.unsubscribe();
+    try {
+      await _cache?.clear();
+    } catch (_) {}
     _emit(_empty());
   }
 

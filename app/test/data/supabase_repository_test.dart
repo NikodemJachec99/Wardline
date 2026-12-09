@@ -75,9 +75,13 @@ class FakeBackend implements HospitalBackend {
   final changesCtrl = StreamController<void>.broadcast();
   final connectionCtrl = StreamController<bool>.broadcast();
 
+  /// Set to make the next fetches fail (e.g. SocketException = offline).
+  Object? fetchError;
+
   @override
   Future<HospitalRows> fetchAll() async {
     fetches++;
+    if (fetchError != null) throw fetchError!;
     return HospitalRows(
       locations: [_loc('ER', 'Emergency', 0), _loc('CAR', 'Cardiology', 2)],
       profiles: [
