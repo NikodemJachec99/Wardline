@@ -113,6 +113,26 @@ void main() {
     expect(backend.subscribed, isFalse);
   });
 
+  test('an admin changed my role → signed out (new permissions)', () async {
+    await c.read(sessionProvider.notifier).signIn('a@wardline.test', 'right');
+    backend.nurseRole = 'doctor';
+    await repo.refresh(); // what a Realtime tick on profiles does
+    await pumpEventQueue();
+    expect(c.read(sessionProvider), isNull);
+    expect(auth.signOuts, 1);
+  });
+
+  test('my name changed → picked up, still signed in', () async {
+    await c.read(sessionProvider.notifier).signIn('a@wardline.test', 'right');
+    backend.nurseName = 'Anna Nowak-Lis';
+    await repo.refresh();
+    await pumpEventQueue();
+    final me = c.read(sessionProvider)!;
+    expect(me.name, 'Anna Nowak-Lis');
+    expect(me.email, 'a@wardline.test');
+    expect(auth.signOuts, 0);
+  });
+
   test('session ended elsewhere → back to login', () async {
     await c.read(sessionProvider.notifier).signIn('a@wardline.test', 'right');
     auth.ctrl.add(null);

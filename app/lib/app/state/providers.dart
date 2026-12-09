@@ -70,6 +70,11 @@ class SessionController extends Notifier<StaffMember?> {
         if (u == null && state != null) unawaited(_forget());
       });
       ref.onDispose(sub.cancel);
+      // Our own profile changed on the server (an admin, via Realtime).
+      ref.listen(
+        hospitalProvider.select((s) => s.staff),
+        (_, staff) => _followProfile(staff),
+      );
       final restored = auth.currentUser;
       if (restored != null) {
         unawaited(Future.microtask(() => _restore(restored)));
@@ -137,6 +142,35 @@ class SessionController extends Notifier<StaffMember?> {
     } on WlFailure {
       // Offline on start: stay on the login screen until there is a
       // connection (the offline cache is issue #48).
+    }
+  }
+
+  /// A new role means new permissions: sign out, as the design says ("Applies
+  /// immediately and signs the person out"). The server already ended the
+  /// session (set_staff_role); this makes the phone notice now, not at the
+  /// next token refresh. Name or shift edits are just picked up.
+  void _followProfile(List<StaffMember> staff) {
+    final me = state;
+    if (me == null || staff.isEmpty) return;
+    StaffMember? row;
+    for (final s in staff) {
+      if (s.id == me.id) row = s;
+    }
+    if (row == null || row.role != me.role) {
+      unawaited(signOut());
+      return;
+    }
+    if (row.name != me.name ||
+        row.homeDepartment != me.homeDepartment ||
+        row.shiftLabel != me.shiftLabel) {
+      state = StaffMember(
+        id: me.id,
+        name: row.name,
+        role: me.role,
+        email: me.email,
+        homeDepartment: row.homeDepartment,
+        shiftLabel: row.shiftLabel,
+      );
     }
   }
 

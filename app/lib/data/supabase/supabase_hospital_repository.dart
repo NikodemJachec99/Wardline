@@ -181,6 +181,22 @@ class SupabaseHospitalRepository implements HospitalRepository {
 
   static bool _isConflict(Object e) => conflictDetail(e) != null;
 
+  /// Admin: RPC `set_staff_role(p_user_id, p_role)` (migration 0005).
+  /// Throws a WlFailure (PT403 not an admin, PT422 own role, PT404 unknown).
+  /// Saving the same role again is a no-op on the server, so a retry after
+  /// a timeout is safe. The new role arrives with the refetch here and via
+  /// Realtime on everyone else's phone.
+  Future<void> setStaffRole(String staffId, UserRole role) async {
+    try {
+      await _backend
+          .rpc('set_staff_role', {'p_user_id': staffId, 'p_role': role.name})
+          .timeout(rpcTimeoutAfter);
+    } catch (e) {
+      throw failureFromError(e);
+    }
+    await _quietRefresh();
+  }
+
   @override
   Future<LocationEvent> transferPatient({
     required String patientId,

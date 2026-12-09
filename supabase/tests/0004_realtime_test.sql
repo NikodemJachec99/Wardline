@@ -6,8 +6,8 @@ select plan(2);
 select set_eq(
   $$ select tablename::text from pg_publication_tables
      where pubname = 'supabase_realtime' and schemaname = 'public' $$,
-  array['patients', 'location_history', 'status_history'],
-  'supabase_realtime publishes exactly patients and both history tables'
+  array['patients', 'location_history', 'status_history', 'profiles'],
+  'supabase_realtime publishes patients, both history tables and (0005) profiles'
 );
 
 select ok(

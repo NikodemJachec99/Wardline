@@ -20,7 +20,7 @@ Routes extend `app/lib/app/router.dart` (go_router, `StatefulShellRoute` with 5 
 | Notifications | `/notifications` | feed rows, `WlEmptyState` | unread · read · empty | derived from realtime events, filtered by role + `home_location` | Nurse: admissions, discharges. Doctor: arrivals in their ward, status changes. Own actions never notify. |
 | Profile & settings | `/profile` | avatar, switches, `WlButton` destructive | default · reduce motion on | `profiles`; local prefs | Admin sees "Admin" entry |
 | Sync queue (P3 flag) | `/profile/sync` | rows, `WlErrorState` resolve sheet | queued · synced · conflict to resolve | Drift `outbox` | flag default OFF |
-| Admin | `/admin/*` | staff list, role sheet, NFC write flow, print preview | own role read-only · write tag · read-back verify · print | Edge Function (service role) for roles | Admin only |
+| Admin | `/admin/*` | staff list, role sheet, NFC write flow, print preview | own role read-only · write tag · read-back verify · print | RPC `set_staff_role` (0005) for roles; Showcase tile on demo data only | Admin only |
 | Analytics (tablet) | `/analytics` | KPI tiles, occupancy grid, flow chart, bars | live · empty day | SQL views (PLAN §8.2) | read-only |
 | Ward monitor (tablet) | `/monitor/:dept` | occupancy bar, table, feed, filters | live | dept patients + history | read-only |
 | Demo mode | `/admin/demo` | scenario rows | idle · running | simulation data only | Admin only |
