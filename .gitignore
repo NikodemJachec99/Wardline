@@ -73,3 +73,6 @@ Thumbs.db
 # tools/sync-agent-skills.sh makes a local copy there. Never commit the copy.
 .claude/skills/
 .claude/settings.local.json
+
+# Golden test failure output (flutter test writes it next to the goldens).
+**/test/**/failures/
