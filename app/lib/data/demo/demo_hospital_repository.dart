@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../../core/id/patient_code.dart';
 import '../../domain/failures.dart';
 import '../../domain/models.dart';
 import '../hospital_repository.dart';
@@ -218,6 +219,102 @@ class DemoHospitalRepository implements HospitalRepository {
       throw TimeoutFailure(requestId);
     }
     return evt;
+  }
+
+  static const _codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+  @override
+  Future<Patient> createPatient({
+    required String firstName,
+    required String lastName,
+    required int age,
+    required String condition,
+    required String location,
+    required String requestId,
+    required StaffMember by,
+    String? code,
+    String? identifiedBy,
+  }) async {
+    final existing = _byRequest[requestId];
+    if (existing is LocationEvent && existing.isAdmission) {
+      await _roundTrip();
+      return _patients[existing.patientId]!; // idempotent retry
+    }
+    await _roundTrip();
+    if (by.role != UserRole.nurse && by.role != UserRole.doctor) {
+      throw const ForbiddenFailure();
+    }
+    if (firstName.trim().isEmpty || lastName.trim().isEmpty) {
+      throw const InvalidRequestFailure('NAME_REQUIRED');
+    }
+    if (condition.trim().isEmpty) {
+      throw const InvalidRequestFailure('CONDITION_REQUIRED');
+    }
+    if (age < 0 || age > 120) throw const InvalidRequestFailure('INVALID_AGE');
+    if (!_departments.any((d) => d.code == location)) {
+      throw const InvalidRequestFailure('INVALID_LOCATION');
+    }
+    bool taken(String c) => _patients.values.any((p) => p.code == c);
+    String patientCode;
+    if (code != null) {
+      final parsed = PatientCode.tryParse(code);
+      if (parsed == null) throw const InvalidRequestFailure('INVALID_CODE');
+      patientCode = parsed.value;
+      if (taken(patientCode)) {
+        throw const InvalidRequestFailure(InvalidRequestFailure.codeTaken);
+      }
+    } else {
+      do {
+        patientCode =
+            'HPT-${List.generate(8, (_) => _codeAlphabet[_rnd.nextInt(32)]).join()}';
+      } while (taken(patientCode));
+    }
+
+    final at = _clock();
+    final patient = Patient(
+      id: 'pat-new-${_seq++}',
+      code: patientCode,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      age: age,
+      condition: condition.trim(),
+      admittedAt: at,
+      location: location,
+      locationSince: at,
+      locationBy: by.name,
+      status: PatientStatus.admitted,
+      statusSince: at,
+      version: 1,
+    );
+    final admission = LocationEvent(
+      id: 'evt-own-${_seq++}',
+      patientId: patient.id,
+      at: at,
+      byName: by.name,
+      byRole: by.role,
+      to: location,
+      identifiedBy: identifiedBy,
+    );
+    final admitted = StatusEvent(
+      id: 'evt-own-${_seq++}',
+      patientId: patient.id,
+      at: at,
+      byName: by.name,
+      byRole: by.role,
+      from: null,
+      to: PatientStatus.admitted,
+    );
+    _patients[patient.id] = patient;
+    _events
+      ..insert(0, admitted)
+      ..insert(0, admission);
+    _byRequest[requestId] = admission;
+    _emit();
+    if (knobs.timeoutNext) {
+      knobs.timeoutNext = false;
+      throw TimeoutFailure(requestId);
+    }
+    return patient;
   }
 
   ConflictFailure _conflictFor(Patient p) {

@@ -63,6 +63,7 @@ Future<void> pumpDashboard(
   String? as = 'Anna Nowak',
   double textScale = 1,
   Size size = const Size(390, 2100),
+  List<Override> overrides = const [],
 }) async {
   usePhone(tester, size: size);
   final member = repo is EmptyHospitalRepository
@@ -78,7 +79,9 @@ Future<void> pumpDashboard(
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
-  await tester.pumpWidget(dashboardApp(repo: repo, as: as, member: member));
+  await tester.pumpWidget(
+    dashboardApp(repo: repo, as: as, member: member, overrides: overrides),
+  );
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
   await tester.pump(const Duration(milliseconds: 400));
@@ -107,6 +110,19 @@ class EmptyHospitalRepository implements HospitalRepository {
 
   @override
   Future<Patient?> findByCode(String code) async => null;
+
+  @override
+  Future<Patient> createPatient({
+    required String firstName,
+    required String lastName,
+    required int age,
+    required String condition,
+    required String location,
+    required String requestId,
+    required StaffMember by,
+    String? code,
+    String? identifiedBy,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> refresh() async {}

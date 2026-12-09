@@ -300,7 +300,7 @@ class ScanSummarySheet extends StatelessWidget {
 }
 
 /// Which button the user tapped on an issue sheet.
-enum ScanIssueChoice { primary, secondary }
+enum ScanIssueChoice { register, primary, secondary }
 
 /// Invalid tag / unknown ID (`ScanEdge` columns 1–2): tinted icon, title,
 /// body, primary + secondary action. Announced as an alert.
@@ -313,6 +313,7 @@ class ScanIssueSheet extends StatelessWidget {
     required this.body,
     required this.primaryLabel,
     this.secondaryLabel,
+    this.registerLabel,
     super.key,
   });
 
@@ -323,6 +324,10 @@ class ScanIssueSheet extends StatelessWidget {
   final String body;
   final String primaryLabel;
   final String? secondaryLabel;
+
+  /// Unknown ID, Nurse/Doctor online: "Register patient" leads, the other
+  /// actions step down to secondary.
+  final String? registerLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -372,8 +377,21 @@ class ScanIssueSheet extends StatelessWidget {
               style: t.typography.body.copyWith(color: c.textSecondary),
             ),
             SizedBox(height: t.space.md),
+            if (registerLabel != null) ...[
+              WlButton(
+                label: registerLabel!,
+                icon: WlIcons.plus,
+                onPressed: () =>
+                    Navigator.of(context).pop(ScanIssueChoice.register),
+              ),
+              SizedBox(height: t.space.xs),
+            ],
             WlButton(
               label: primaryLabel,
+              variant: registerLabel == null
+                  ? WlButtonVariant.primary
+                  : WlButtonVariant.secondary,
+              dense: registerLabel != null,
               onPressed: () =>
                   Navigator.of(context).pop(ScanIssueChoice.primary),
             ),

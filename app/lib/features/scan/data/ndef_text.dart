@@ -65,3 +65,16 @@ String _decodeUtf16(Uint8List bytes) {
   }
   return String.fromCharCodes(units);
 }
+
+/// Encodes [text] as one NDEF Text record (UTF-8, language [language]).
+/// Wardline writes exactly one such record with the patient ID, never more.
+NdefRecord encodeNdefText(String text, {String language = 'en'}) {
+  final lang = ascii.encode(language);
+  final body = utf8.encode(text);
+  return NdefRecord(
+    typeNameFormat: TypeNameFormat.wellKnown,
+    type: Uint8List.fromList(const [0x54]), // 'T'
+    identifier: Uint8List(0),
+    payload: Uint8List.fromList([lang.length & 0x3F, ...lang, ...body]),
+  );
+}

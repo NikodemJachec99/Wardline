@@ -1,48 +1,112 @@
-// Program wristband (Admin artboard, "Program NFC tag" steps 1–3).
-// SIMULATION: nothing is written to a tag. The flow screens show what the
-// real one does: pick a patient, hold a blank tag, write the ID only, read
-// it back and compare.
+// Program wristband (Admin artboard, "Program NFC tag" steps 1–3; PLAN 9.4).
+// Real write: pick a patient, hold a blank tag, write the ID only, read it
+// back and compare (features/scan/data/nfc_writer.dart). Nurse, Doctor and
+// Admin. Opened from Admin, from a patient profile ("Write NFC tag") and
+// right after Add patient. A phone without NFC shows the patient's QR code.
+// Writing a tag changes nothing on the server, so it also works offline.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../app/router.dart';
 import '../../../app/state/providers.dart';
+import '../../../core/id/patient_code.dart';
 import '../../../core/theme/wl_tokens.dart';
 import '../../../core/widgets/wl/wl.dart';
 import '../../../domain/models.dart';
 import '../../dashboard/presentation/widgets/dashboard_parts.dart';
+import '../../patients/presentation/add_patient_copy.dart';
+import '../../scan/data/nfc_reader.dart';
+import '../../scan/data/nfc_writer.dart';
 import 'widgets/admin_widgets.dart';
 
 enum _Step { patient, write, verify }
 
 class ProgramTagScreen extends ConsumerStatefulWidget {
-  const ProgramTagScreen({super.key});
+  const ProgramTagScreen({this.patientId, this.justAdded = false, super.key});
+
+  /// Start at the write step for this patient (profile, Add patient).
+  final String? patientId;
+
+  /// Opened right after Add patient: Done/Skip open the new record.
+  final bool justAdded;
 
   @override
   ConsumerState<ProgramTagScreen> createState() => _ProgramTagScreenState();
 }
 
 class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
-  _Step _step = _Step.patient;
-  Patient? _patient;
+  late _Step _step = widget.patientId == null ? _Step.patient : _Step.write;
+  late String? _patientId = widget.patientId;
   bool _writing = false;
   String _query = '';
+  String? _problem;
+  String? _readBack;
+  late final NfcWriter _writer;
 
-  Future<void> _write() async {
+  @override
+  void initState() {
+    super.initState();
+    _writer = ref.read(nfcWriterProvider);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_writer.stop().catchError((Object _) {}));
+    super.dispose();
+  }
+
+  Future<void> _write(Patient p) async {
     if (_writing) return;
-    setState(() => _writing = true);
-    final latency =
-        ref.read(demoRepositoryProvider)?.knobs.latency ??
-        const Duration(seconds: 1);
-    // Write, then read back: two simulated round trips.
-    await Future<void>.delayed(latency * 2);
+    final code = PatientCode.tryParse(p.code);
+    if (code == null) return;
+    setState(() {
+      _writing = true;
+      _problem = null;
+    });
+    final result = await _writer.writeOnce(
+      code,
+      iosAlertMessage: AddPatientCopy.tagIosAlert,
+    );
     if (!mounted) return;
+    if (result is NfcWriteOk && ref.read(settingsProvider).haptics) {
+      unawaited(HapticFeedback.mediumImpact());
+    }
     setState(() {
       _writing = false;
-      _step = _Step.verify;
+      switch (result) {
+        case NfcWriteOk(:final readBack):
+          _readBack = readBack;
+          _step = _Step.verify;
+        case NfcWriteOtherPatient(code: final other):
+          _problem = AddPatientCopy.tagOther(other);
+        case NfcWriteNotWritable():
+          _problem = AddPatientCopy.tagNotWritable;
+        case NfcWriteMismatch():
+          _problem = AddPatientCopy.tagMismatch;
+        case NfcWriteFormatted():
+          _problem = AddPatientCopy.tagFormatted;
+        case NfcWriteCancelled():
+          break; // quiet, like a cancelled scan
+        case NfcWriteFailed():
+          _problem = AddPatientCopy.tagFailed;
+      }
     });
+  }
+
+  void _finish() {
+    final id = _patientId;
+    if (widget.justAdded && id != null) {
+      context.pushReplacement(Routes.patientRecord(id));
+    } else {
+      Navigator.of(context).maybePop();
+    }
   }
 
   @override
@@ -51,37 +115,69 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
     final c = t.colors;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final step = _step.index;
+    final patient = _patientId == null
+        ? null
+        : ref.watch(patientProvider(_patientId!));
+    final support = ref.watch(nfcWriteSupportProvider);
+    final nfcReady = support.value == NfcSupport.ready;
+    final checking = support.isLoading;
 
     final Widget body = switch (_step) {
       _Step.patient => _choosePatient(context),
-      _Step.write => _writeStep(context),
-      _Step.verify => _verifyStep(context),
+      _Step.write when patient == null => const SizedBox.shrink(),
+      _Step.write when checking => const SizedBox.shrink(),
+      _Step.write when !nfcReady => _noNfcStep(context, patient!),
+      _Step.write => _writeStep(context, patient!),
+      _Step.verify => _verifyStep(context, patient!),
     };
 
     final Widget? actions = switch (_step) {
       _Step.patient => null,
-      _Step.write => WlButton(
-        label: 'Start writing',
-        loading: _writing,
-        loadingLabel: 'Writing…',
-        icon: WlIcons.nfc,
-        onPressed: _write,
+      _Step.write when patient == null || checking => null,
+      _Step.write when !nfcReady => WlButton(
+        label: AddPatientCopy.done,
+        onPressed: _finish,
+      ),
+      _Step.write => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WlButton(
+            label: AddPatientCopy.tagStart,
+            loading: _writing,
+            loadingLabel: AddPatientCopy.tagStartLoading,
+            icon: WlIcons.nfc,
+            onPressed: () => _write(patient!),
+          ),
+          if (widget.justAdded && !_writing) ...[
+            SizedBox(height: t.space.xs),
+            WlButton(
+              label: AddPatientCopy.skip,
+              variant: WlButtonVariant.secondary,
+              dense: true,
+              onPressed: _finish,
+            ),
+          ],
+        ],
       ),
       _Step.verify => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WlButton(label: 'Done', onPressed: () => Navigator.of(context).pop()),
-          SizedBox(height: t.space.xs),
-          WlButton(
-            label: 'Program another',
-            variant: WlButtonVariant.secondary,
-            dense: true,
-            onPressed: () => setState(() {
-              _patient = null;
-              _step = _Step.patient;
-            }),
-          ),
+          WlButton(label: AddPatientCopy.done, onPressed: _finish),
+          if (widget.patientId == null) ...[
+            SizedBox(height: t.space.xs),
+            WlButton(
+              label: AddPatientCopy.programAnother,
+              variant: WlButtonVariant.secondary,
+              dense: true,
+              onPressed: () => setState(() {
+                _patientId = null;
+                _readBack = null;
+                _step = _Step.patient;
+              }),
+            ),
+          ],
         ],
       ),
     };
@@ -101,7 +197,12 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
                   child: LinkButton(
                     label: 'Cancel',
                     onTap: () {
-                      if (!_writing) Navigator.of(context).maybePop();
+                      if (_writing) return;
+                      if (widget.justAdded) {
+                        _finish();
+                      } else {
+                        Navigator.of(context).maybePop();
+                      }
                     },
                   ),
                 )
@@ -112,7 +213,7 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
                 child: Semantics(
                   header: true,
                   child: Text(
-                    'Program wristband',
+                    AddPatientCopy.tagTitle,
                     style: t.typography.title1.copyWith(color: c.text),
                   ),
                 ),
@@ -129,18 +230,17 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
                   current: _step == _Step.verify ? 3 : step,
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  t.space.gutter,
-                  t.space.sm,
-                  t.space.gutter,
-                  0,
+              if (widget.justAdded && patient != null) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    t.space.gutter,
+                    t.space.sm,
+                    t.space.gutter,
+                    0,
+                  ),
+                  child: _AddedNote(AddPatientCopy.added(patient.fullName)),
                 ),
-                child: const SimulationNote(
-                  'Simulation: no tag is written. These screens show the '
-                  'real flow.',
-                ),
-              ),
+              ],
               Expanded(child: body),
               if (actions != null)
                 Padding(
@@ -200,7 +300,8 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
                 _PatientRow(
                   patient: p,
                   onTap: () => setState(() {
-                    _patient = p;
+                    _patientId = p.id;
+                    _problem = null;
                     _step = _Step.write;
                   }),
                 ),
@@ -212,10 +313,9 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
     );
   }
 
-  Widget _writeStep(BuildContext context) {
+  Widget _writeStep(BuildContext context, Patient p) {
     final t = WlTokens.of(context);
     final c = t.colors;
-    final p = _patient!;
     return ListView(
       padding: EdgeInsets.fromLTRB(
         t.space.gutter,
@@ -253,7 +353,7 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
                   ],
                 ),
               ),
-              if (!_writing)
+              if (!_writing && widget.patientId == null)
                 LinkButton(
                   label: 'Change',
                   semanticsLabel: 'Change patient',
@@ -264,29 +364,34 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
         ),
         const SizedBox(height: 280, child: _Rings()),
         Text(
-          _writing
-              ? 'Writing… keep the tag still'
-              : 'Hold a blank wristband to the phone',
+          _writing ? AddPatientCopy.tagWriting : AddPatientCopy.tagHold,
           textAlign: TextAlign.center,
           style: t.typography.title3.copyWith(color: c.text),
         ),
         SizedBox(height: t.space.xxs + 2),
         Text(
-          'Only the patient ID is written. Tags that already hold an ID are '
-          'never overwritten.',
+          AddPatientCopy.tagRule,
           textAlign: TextAlign.center,
           style: t.typography.subhead.copyWith(color: c.textSecondary),
         ),
+        if (_problem != null) ...[
+          SizedBox(height: t.space.md),
+          WlErrorState(
+            tone: WlErrorTone.warning,
+            icon: WlIcons.alert,
+            title: _problem!,
+          ),
+        ],
         SizedBox(height: t.space.lg),
       ],
     );
   }
 
-  Widget _verifyStep(BuildContext context) {
+  Widget _verifyStep(BuildContext context, Patient p) {
     final t = WlTokens.of(context);
     final c = t.colors;
     final ok = c.status(PatientStatus.readyForDischarge);
-    final p = _patient!;
+    final readBack = _readBack ?? p.code;
     Widget row(String k, Widget v, {bool last = false}) => Container(
       padding: EdgeInsets.symmetric(
         horizontal: t.space.sm + 2,
@@ -326,12 +431,12 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
               ),
               SizedBox(height: t.space.sm),
               Text(
-                'Wristband ready',
+                AddPatientCopy.tagReady,
                 style: t.typography.title2.copyWith(color: c.text),
               ),
               SizedBox(height: t.space.xxs),
               Text(
-                'Read back and matched.',
+                AddPatientCopy.tagMatched,
                 style: t.typography.callout.copyWith(
                   color: c.textSecondary,
                   fontWeight: FontWeight.w400,
@@ -371,7 +476,7 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      p.code,
+                      readBack,
                       style: t.typography.id.copyWith(
                         color: ok.fg,
                         fontWeight: FontWeight.w600,
@@ -387,6 +492,111 @@ class _ProgramTagScreenState extends ConsumerState<ProgramTagScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  /// No NFC on this phone (iPhone without the entitlement, NFC off, no
+  /// chip): show the QR with the same ID instead of a write button.
+  Widget _noNfcStep(BuildContext context, Patient p) {
+    final t = WlTokens.of(context);
+    final c = t.colors;
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        t.space.gutter,
+        t.space.md,
+        t.space.gutter,
+        t.space.lg,
+      ),
+      children: [
+        Text(
+          AddPatientCopy.noNfcTitle,
+          style: t.typography.title3.copyWith(color: c.text),
+        ),
+        SizedBox(height: t.space.xxs + 2),
+        Text(
+          AddPatientCopy.noNfcBody,
+          style: t.typography.subhead.copyWith(color: c.textSecondary),
+        ),
+        SizedBox(height: t.space.md),
+        DashCard(
+          padding: EdgeInsets.all(t.space.md),
+          child: Column(
+            children: [
+              Semantics(
+                label: 'QR code for ${p.code}',
+                image: true,
+                excludeSemantics: true,
+                child: ColoredBox(
+                  // QR needs dark on light in every theme to scan.
+                  color: c.surface,
+                  child: QrImageView(
+                    data: p.code,
+                    size: 200,
+                    backgroundColor: c.surface,
+                    eyeStyle: QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: c.text,
+                    ),
+                    dataModuleStyle: QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: c.text,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: t.space.sm),
+              Text(
+                p.code,
+                style: t.typography.id.copyWith(
+                  color: c.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                '${p.fullName}, ${p.age}',
+                style: t.typography.subhead.copyWith(color: c.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddedNote extends StatelessWidget {
+  const _AddedNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = WlTokens.of(context);
+    final ok = t.colors.status(PatientStatus.readyForDischarge);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: t.space.sm,
+          vertical: t.space.xs,
+        ),
+        decoration: BoxDecoration(color: ok.bg, borderRadius: t.radius.inputBr),
+        child: Row(
+          children: [
+            Icon(WlIcons.check, size: 16, color: ok.fg),
+            SizedBox(width: t.space.xs),
+            Expanded(
+              child: Text(
+                text,
+                style: t.typography.subhead.copyWith(
+                  color: ok.fg,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -212,3 +212,8 @@ extension PatientStatusX on PatientStatus {
     orElse: () => throw FormatException('Unknown status $value'),
   );
 }
+
+extension UserRolePermissions on UserRole {
+  /// Admit a new patient and program wristbands (PLAN §2.2, migration 0007).
+  bool get canAddPatients => this == UserRole.nurse || this == UserRole.doctor;
+}

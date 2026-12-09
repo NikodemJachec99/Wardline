@@ -148,3 +148,49 @@ Strings taken from the artboards (or written where no artboard had one) while bu
 | `admin.role.note.sim` | Applies immediately and signs the person out. Simulation: saved on this device only. |
 | `admin.role.failed` | Role not saved |
 | `admin.role.failed.body` | Check the connection and try again. |
+
+## Add patient and Program wristband
+Added with migration 0007 (Nurse and Doctor admit a patient, then write the ID to a blank tag). Code: `app/lib/features/patients/presentation/add_patient_copy.dart`.
+
+| Key | Text |
+|---|---|
+| `patient.add.title` | Add patient |
+| `patient.add.action` | Add patient |
+| `patient.add.adding` | Adding… |
+| `patient.add.code` | Wristband ID |
+| `patient.add.codeHint` | From the scanned card. The patient gets this ID. |
+| `patient.add.codeAuto` | Wardline assigns the ID. You can write it to a blank wristband next. |
+| `patient.add.firstName` | First name |
+| `patient.add.lastName` | Last name |
+| `patient.add.age` | Age |
+| `patient.add.condition` | Condition |
+| `patient.add.conditionHint` | e.g. Pneumonia |
+| `patient.add.department` | Admit to |
+| `patient.add.chooseDepartment` | Choose department |
+| `patient.add.note` | Fictional data only. The patient starts as Admitted. |
+| `patient.add.error.name` | Enter the first and last name. |
+| `patient.add.error.age` | Enter an age from 0 to 120. |
+| `patient.add.error.condition` | Enter the condition. |
+| `patient.add.error.taken` | {code} is already registered. |
+| `patient.add.openPatient` | Open patient |
+| `patient.add.error.timeout` | No answer in time. Try again: the patient won't be added twice. |
+| `patient.add.error.failed` | Patient not added. Check the connection and try again. |
+| `patient.add.error.forbidden` | Your role can't add patients. |
+| `patient.add.done` | {name} added |
+| `scan.unknown.register` | Register patient |
+| `profile.writeTag` | Write NFC tag |
+| `tag.title` | Program wristband |
+| `tag.hold` | Hold a blank wristband to the phone |
+| `tag.rule` | Only the patient ID is written. Tags that already hold an ID are never overwritten. |
+| `tag.start` | Start writing |
+| `tag.iosAlert` | Hold near the blank wristband |
+| `tag.ready` | Wristband ready |
+| `tag.matched` | Read back and matched. |
+| `tag.error.other` | This tag already holds {code}. Use a blank tag. |
+| `tag.error.notWritable` | This tag can't be written. It may be locked or not an NFC Forum tag. |
+| `tag.error.mismatch` | The tag moved away before the check. Hold it again. |
+| `tag.formatted` | Tag prepared. Hold it to the phone again to check. |
+| `tag.error.failed` | Couldn't write the tag. Hold it still and try again. |
+| `tag.noNfc.title` | This phone can't write NFC tags |
+| `tag.noNfc.body` | Scan this QR code instead, or print a card for the patient. It holds the same ID. |
+| `tag.skip` | Skip for now |

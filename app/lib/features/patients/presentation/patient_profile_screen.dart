@@ -8,8 +8,11 @@ import '../../../core/format.dart';
 import '../../../core/theme/wl_tokens.dart';
 import '../../../core/widgets/wl/wl.dart';
 import '../../../domain/models.dart';
+import '../../scan/data/nfc_reader.dart';
+import '../../scan/data/nfc_writer.dart';
 import '../../status/presentation/change_status_sheet.dart';
 import '../../transfer/presentation/choose_destination_sheet.dart';
+import 'add_patient_copy.dart';
 import 'patient_profile_sections.dart';
 
 /// Patient profile (`/patients/:id`, artboards `Profile`, `ProfileDoctor`,
@@ -249,7 +252,9 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
       SizedBox(height: t.space.lg),
     ];
 
-    final action = _actionBar(context, patient, me, offline, by);
+    final canWriteTag =
+        ref.watch(nfcWriteSupportProvider).value == NfcSupport.ready;
+    final action = _actionBar(context, patient, me, offline, by, canWriteTag);
 
     return ColoredBox(
       color: c.page,
@@ -288,6 +293,7 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
     StaffMember? me,
     bool offline,
     String? movedBy,
+    bool canWriteTag,
   ) {
     final role = me?.role;
     if (role == null || role == UserRole.admin) return null;
@@ -362,6 +368,17 @@ class _PatientProfileScreenState extends ConsumerState<PatientProfileScreen> {
             SizedBox(height: t.space.xs),
           ],
           control,
+          // Writing a tag touches no server data: offered offline too.
+          if (canWriteTag) ...[
+            SizedBox(height: t.space.xs),
+            WlButton(
+              label: AddPatientCopy.writeTag,
+              icon: WlIcons.nfc,
+              variant: WlButtonVariant.secondary,
+              dense: true,
+              onPressed: () => context.push(Routes.programTag(p.id)),
+            ),
+          ],
         ],
       ),
     );

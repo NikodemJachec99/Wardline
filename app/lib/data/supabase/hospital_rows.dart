@@ -94,6 +94,25 @@ StatusEvent statusEventFromRow(Row r, Map<String, StaffMember> staff) {
   );
 }
 
+/// One `patients` row (also what create_patient returns). The table has no
+/// statusSince / locationBy: the snapshot takes them from history.
+Patient patientFromRow(Row r, {String? locationBy, DateTime? statusSince}) =>
+    Patient(
+      id: r['id'] as String,
+      code: r['patient_code'] as String,
+      firstName: r['first_name'] as String,
+      lastName: r['last_name'] as String,
+      age: (r['age'] as num).toInt(),
+      condition: r['condition'] as String,
+      admittedAt: _time(r['admission_date']),
+      location: r['current_location'] as String,
+      locationSince: _time(r['location_updated_at']),
+      locationBy: locationBy,
+      status: PatientStatusX.parse(r['status'] as String),
+      statusSince: statusSince ?? _time(r['admission_date']),
+      version: (r['version'] as num).toInt(),
+    );
+
 /// Builds the whole snapshot. `statusSince` and `locationBy` come from the
 /// newest history row of each patient (the patients table has no such columns).
 HospitalSnapshot snapshotFromRows(
@@ -121,20 +140,10 @@ HospitalSnapshot snapshotFromRows(
 
   final patients = [
     for (final r in rows.patients)
-      Patient(
-        id: r['id'] as String,
-        code: r['patient_code'] as String,
-        firstName: r['first_name'] as String,
-        lastName: r['last_name'] as String,
-        age: (r['age'] as num).toInt(),
-        condition: r['condition'] as String,
-        admittedAt: _time(r['admission_date']),
-        location: r['current_location'] as String,
-        locationSince: _time(r['location_updated_at']),
+      patientFromRow(
+        r,
         locationBy: lastMove[r['id']]?.byName,
-        status: PatientStatusX.parse(r['status'] as String),
-        statusSince: lastStatus[r['id']]?.at ?? _time(r['admission_date']),
-        version: (r['version'] as num).toInt(),
+        statusSince: lastStatus[r['id']]?.at,
       ),
   ];
 

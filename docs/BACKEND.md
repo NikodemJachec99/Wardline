@@ -34,6 +34,7 @@ Nowy projekt w chmurze od zera (np. drugi zespół albo projekt „demo”):
 | `0004_realtime.sql` | `patients`, `location_history`, `status_history` w publikacji `supabase_realtime` (PLAN §5.4). Realtime stosuje polityki SELECT z `0002` | #42 |
 | `0005_admin_roles.sql` | RPC `set_staff_role` (tylko admin, nie własna rola, kończy sesje osoby) + `profiles` w Realtime. Zamiast Edge Function z PLAN 9.3: ta sama gwarancja, bez klucza `service_role`, testowane pgTAP | PLAN 9.3 |
 | `0006_service_role_grants.sql` | granty tabel dla `service_role`. Nowe projekty Supabase ich nie dają domyślnie i wtedy `seed_accounts.sh` dostaje 403. Tam, gdzie granty już są, nic nie zmienia | #18 |
+| `0007_create_patient.sql` | RPC `create_patient` (Nurse i Doctor, Admin PT403): nowy pacjent jako admitted, kod HPT od serwera albo ze zeskanowanej karty (`CODE_TAKEN`), idempotentne po `client_request_id`, wpis przyjęcia w obu historiach. Potem aplikacja zapisuje kod na pusty tag NFC albo pokazuje QR | PLAN 9.4 |
 
 RLS is on since `0001`. With `0002_rls.sql`, signed-in staff (`authenticated`) read all 5 tables and write nothing directly: a REST `PATCH /rest/v1/patients` fails with `permission denied` (42501). `anon` has no privileges at all. Writes go only through the `SECURITY DEFINER` RPCs in `0003`. Tests: `supabase/tests/0002_rls_test.sql`.
 

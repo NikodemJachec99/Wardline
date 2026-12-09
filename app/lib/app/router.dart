@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../domain/models.dart';
 import '../features/admin/presentation/admin_screen.dart';
 import '../features/admin/presentation/demo_mode_screen.dart';
+import '../features/admin/presentation/program_tag_screen.dart';
 import '../features/analytics/presentation/analytics_screen.dart';
 import '../features/analytics/presentation/ward_monitor_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -14,6 +15,7 @@ import '../features/history/presentation/department_history_screen.dart';
 import '../features/history/presentation/history_screen.dart';
 import '../features/map/presentation/hospital_map_screen.dart';
 import '../features/notifications/presentation/notifications_screen.dart';
+import '../features/patients/presentation/add_patient_screen.dart';
 import '../features/patients/presentation/patient_profile_screen.dart';
 import '../features/patients/presentation/patients_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
@@ -41,6 +43,20 @@ abstract final class Routes {
   static const String analytics = '/analytics';
 
   static String patient(String id) => '/patients/$id';
+
+  /// Add patient (Nurse, Doctor). [code] and [via] come from a scan of an
+  /// unknown, valid ID.
+  static String addPatient({String? code, String? via}) {
+    final q = <String, String>{'code': ?code, 'via': ?via};
+    return Uri(
+      path: '/patients/new',
+      queryParameters: q.isEmpty ? null : q,
+    ).toString();
+  }
+
+  /// Program wristband for one patient; [added] = right after Add patient.
+  static String programTag(String id, {bool added = false}) =>
+      added ? '/tag/$id?added=1' : '/tag/$id';
 
   /// The same profile as a root-level page, pushed from modal/root screens
   /// (Scan, Map) so Back returns to them.
@@ -85,6 +101,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           role != UserRole.admin) {
         return Routes.dashboard;
       }
+      if (state.matchedLocation == '/patients/new' &&
+          !(role?.canAddPatients ?? false)) {
+        return Routes.patients;
+      }
       return null;
     },
     routes: <RouteBase>[
@@ -110,6 +130,15 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.patients,
                 builder: (context, state) => const PatientsScreen(),
                 routes: [
+                  // Before ':id', so "new" is not read as a patient id.
+                  GoRoute(
+                    path: 'new',
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => AddPatientScreen(
+                      code: state.uri.queryParameters['code'],
+                      identifiedBy: state.uri.queryParameters['via'],
+                    ),
+                  ),
                   GoRoute(
                     path: ':id',
                     builder: (context, state) => PatientProfileScreen(
@@ -176,6 +205,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         path: '/record/:id',
         builder: (context, state) => Scaffold(
           body: PatientProfileScreen(patientId: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/tag/:id',
+        builder: (context, state) => ProgramTagScreen(
+          patientId: state.pathParameters['id'],
+          justAdded: state.uri.queryParameters['added'] == '1',
         ),
       ),
       GoRoute(

@@ -290,6 +290,19 @@ class _EmptyRepository implements HospitalRepository {
   Future<Patient?> findByCode(String code) async => null;
 
   @override
+  Future<Patient> createPatient({
+    required String firstName,
+    required String lastName,
+    required int age,
+    required String condition,
+    required String location,
+    required String requestId,
+    required StaffMember by,
+    String? code,
+    String? identifiedBy,
+  }) => throw UnimplementedError();
+
+  @override
   Future<void> refresh() async {}
 
   @override

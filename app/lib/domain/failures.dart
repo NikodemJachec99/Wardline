@@ -49,6 +49,11 @@ final class InvalidRequestFailure extends WlFailure {
   const InvalidRequestFailure(this.reason);
 
   final String reason;
+
+  /// create_patient: the scanned code already belongs to a patient.
+  static const codeTaken = 'CODE_TAKEN';
+
+  bool get isCodeTaken => reason == codeTaken;
 }
 
 /// No answer in time. The write may or may not have happened: "Check status"

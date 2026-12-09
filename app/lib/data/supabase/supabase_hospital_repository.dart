@@ -48,6 +48,10 @@ class SupabaseHospitalRepository implements HospitalRepository {
 
   /// Event ids written by this device: never shown as "someone else's".
   final Set<String> _own = {};
+
+  /// Patients admitted from this device: their admission rows are ours too
+  /// (create_patient returns the patient, not the history rows).
+  final Set<String> _ownAdmissions = {};
   bool _loaded = false;
   bool _active = false;
   bool _channelUp = true;
@@ -105,7 +109,9 @@ class SupabaseHospitalRepository implements HospitalRepository {
     if (_loaded) {
       for (final e in next.events) {
         // Newest first: the first unseen event by someone else wins.
-        if (!previous.contains(e.id) && !_own.contains(e.id)) {
+        if (!previous.contains(e.id) &&
+            !_own.contains(e.id) &&
+            !_isOwnAdmission(e)) {
           lastRemote = e;
           break;
         }
@@ -165,6 +171,13 @@ class SupabaseHospitalRepository implements HospitalRepository {
     }
   }
 
+  bool _isOwnAdmission(HistoryEvent e) =>
+      _ownAdmissions.contains(e.patientId) &&
+      switch (e) {
+        LocationEvent(:final from) => from == null,
+        StatusEvent(:final from) => from == null,
+      };
+
   void _scheduleRefresh() {
     if (!_active) return;
     _debounce?.cancel();
@@ -219,6 +232,7 @@ class SupabaseHospitalRepository implements HospitalRepository {
     _channelUp = true;
     _servingCache = false;
     _own.clear();
+    _ownAdmissions.clear();
     await _backend.unsubscribe();
     try {
       await _cache?.clear();
@@ -330,6 +344,34 @@ class SupabaseHospitalRepository implements HospitalRepository {
     _own.add(evt.id);
     await _quietRefresh();
     return evt;
+  }
+
+  @override
+  Future<Patient> createPatient({
+    required String firstName,
+    required String lastName,
+    required int age,
+    required String condition,
+    required String location,
+    required String requestId,
+    required StaffMember by,
+    String? code,
+    String? identifiedBy,
+  }) async {
+    final row = await _call('create_patient', {
+      'p_first_name': firstName,
+      'p_last_name': lastName,
+      'p_age': age,
+      'p_condition': condition,
+      'p_location': location,
+      'p_request_id': requestId,
+      'p_patient_code': code,
+      'p_identified_by': identifiedBy,
+    }, requestId);
+    final created = patientFromRow(row, locationBy: by.name);
+    _ownAdmissions.add(created.id);
+    await _quietRefresh();
+    return _current.patient(created.id) ?? created;
   }
 
   /// PT409: refetch, then describe the change that beat us (who, when,

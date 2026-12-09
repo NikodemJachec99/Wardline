@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:wardline/app/router.dart';
 import 'package:wardline/app/state/providers.dart';
 import 'package:wardline/core/widgets/wl/wl.dart';
@@ -13,8 +14,11 @@ import 'package:wardline/features/admin/presentation/demo_mode_screen.dart';
 import 'package:wardline/features/admin/presentation/print_cards_screen.dart';
 import 'package:wardline/features/admin/presentation/program_tag_screen.dart';
 import 'package:wardline/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:wardline/features/scan/data/nfc_reader.dart';
+import 'package:wardline/features/scan/data/nfc_writer.dart';
 
 import '../../helpers/harness.dart';
+import '../scan/scan_fakes.dart';
 import '../dashboard/dashboard_test_utils.dart';
 
 /// Signs in as [as] and pushes [route].
@@ -24,6 +28,7 @@ Future<DemoHospitalRepository> openRoute(
   String as = 'Katarzyna Wilk',
   double textScale = 1,
   Size size = const Size(390, 1300),
+  NfcWriter? writer,
 }) async {
   final repo = demoRepository();
   await pumpDashboard(
@@ -32,6 +37,7 @@ Future<DemoHospitalRepository> openRoute(
     as: as,
     textScale: textScale,
     size: size,
+    overrides: [nfcWriterProvider.overrideWithValue(writer ?? FakeNfcWriter())],
   );
   unawaited(containerOf(tester).read(routerProvider).push(route));
   await tester.pump();
@@ -113,14 +119,15 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('Program NFC tag: patient → write → verify (simulation)', (
+    testWidgets('Program NFC tag: patient → write → read back → verify', (
       tester,
     ) async {
-      final repo = await openRoute(tester, Routes.admin);
+      final writer = FakeNfcWriter();
+      final repo = await openRoute(tester, Routes.admin, writer: writer);
       await tester.tap(find.text('Program NFC tag'));
       await settle(tester);
       expect(find.byType(ProgramTagScreen), findsOneWidget);
-      expect(find.textContaining('Simulation: no tag is written'), findsOne);
+      expect(find.textContaining('Simulation'), findsNothing);
       expect(find.text('Choose the patient for this wristband'), findsOne);
 
       final p = repo.current.patients.firstWhere(
@@ -136,7 +143,19 @@ void main() {
       await tester.tap(find.text('Start writing'));
       await tester.pump();
       expect(find.text('Writing…'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 200));
+      expect(writer.written, [p.code]);
+
+      // Another patient's tag: refused, nothing overwritten, still on Write.
+      writer.emit(const NfcWriteOtherPatient('HPT-7K3M9QX2'));
+      await settle(tester);
+      expect(
+        find.text('This tag already holds HPT-7K3M9QX2. Use a blank tag.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Start writing'));
+      await tester.pump();
+      writer.emit(NfcWriteOk(p.code));
       await settle(tester);
       expect(find.text('Wristband ready'), findsOneWidget);
       expect(find.text('Read back and matched.'), findsOneWidget);
@@ -144,6 +163,26 @@ void main() {
       await tester.tap(find.text('Done'));
       await settle(tester);
       expect(find.byType(ProgramTagScreen), findsNothing);
+    });
+
+    testWidgets('Program NFC tag without NFC shows the QR instead', (
+      tester,
+    ) async {
+      final repo = await openRoute(
+        tester,
+        Routes.admin,
+        writer: FakeNfcWriter(support: NfcSupport.unsupported),
+      );
+      final p = repo.current.patients.first;
+      await tester.tap(find.text('Program NFC tag'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), p.code);
+      await settle(tester);
+      await tester.tap(find.text('${p.fullName}, ${p.age}'));
+      await settle(tester);
+      expect(find.text("This phone can't write NFC tags"), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.text('Start writing'), findsNothing);
     });
 
     testWidgets('Print cards: preview, selection count, simulated print', (

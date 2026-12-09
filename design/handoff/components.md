@@ -78,3 +78,6 @@ One section per widget. Names map 1:1 to Flutter classes in `app/lib/core/widget
 ## WlMiniMap · WlDepartmentCard
 - MiniMap: one floor, isometric or flat, departments tinted by occupancy, selected dept 3dp `primary` ring, patient pin (initials in `primaryInk` circle). Tappable → full map focused on that floor.
 - DepartmentCard: code · floor, name, occupancy bar + "% · N free", status breakdown dots. Full map uses the same data with the 3D/2D renderer (`sample-data.json` geometry).
+
+## WlTextField
+Labelled text input from the sign-in artboard, shared by Sign in and Add patient. Label above (subhead 600), 1px `borderStrong`, focus = `primary` border + `primarySoft` 3px ring, error = `danger` border + `dangerBg` ring, disabled = `subtle` fill at 60% opacity. Props: `label`, `controller`, `hint`, `enabled`, `error`, `keyboardType`, `textInputAction`, `textCapitalization`, `inputFormatters`, `autofillHints`, `obscure`, `suffix`. Field errors are a separate line under the field (icon + danger text, live region), never colour alone.
