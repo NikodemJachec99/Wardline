@@ -48,7 +48,8 @@ Konta testowe w chmurze: `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` z panelu w
 - Odczyt: 5 tabel po zalogowaniu (RLS), historia: ostatnie 1000 wpisów każdej tabeli.
 - Zapis: tylko RPC. `PT409` → refetch i ekran konfliktu z ostatnim zdarzeniem, bez retry. Brak odpowiedzi w 10 s → `TimeoutFailure` z tym samym `client_request_id` ("Check status").
 - Realtime: zmiana w `patients` / historii / `profiles` → refetch (debounce 250 ms). Zmieniona własna rola → wylogowanie. Zerwany kanał = offline; po powrocie pełny refetch.
-- Kod: `app/lib/data/supabase/`, `app/lib/data/auth/`. Testy: `app/test/data/supabase_*_test.dart`.
+- Cache offline (#48): każdy udany fetch ląduje w Drift (`wardline_cache.sqlite`, tabele `cached_*` z JSON-em wiersza + `sync_meta` z czasem synchronizacji). Bez sieci i bez danych w pamięci (np. start aplikacji w piwnicy) repozytorium czyta cache: baner offline, „Showing data from 10:42”, zapisy zablokowane. Brak cache → ekran logowania / „Connect to load”. Wylogowanie czyści cache. Nic nie jest kolejkowane (kolejka to #67, za flagą).
+- Kod: `app/lib/data/supabase/`, `app/lib/data/auth/`, `app/lib/data/cache/` (po zmianie tabel: `dart run build_runner build`, wygenerowany `.g.dart` jest w repo). Testy: `app/test/data/supabase_*_test.dart`, `app/test/data/hospital_cache_test.dart`.
 
 ### Kontrakt RPC
 

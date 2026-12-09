@@ -8,6 +8,7 @@ import 'app/app.dart';
 import 'app/state/providers.dart';
 import 'core/env.dart';
 import 'data/auth/auth_gateway.dart';
+import 'data/cache/drift_hospital_cache.dart';
 import 'data/supabase/hospital_backend.dart';
 import 'data/supabase/supabase_hospital_repository.dart';
 
@@ -31,7 +32,10 @@ Future<List<Override>> _supabase() async {
   final client = Supabase.instance.client;
   return [
     hospitalRepositoryProvider.overrideWithValue(
-      SupabaseHospitalRepository(SupabaseHospitalBackend(client)),
+      SupabaseHospitalRepository(
+        SupabaseHospitalBackend(client),
+        cache: DriftHospitalCache.onDevice(),
+      ),
     ),
     authGatewayProvider.overrideWithValue(SupabaseAuthGateway(client.auth)),
   ];
