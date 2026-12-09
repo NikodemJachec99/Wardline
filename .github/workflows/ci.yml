@@ -147,6 +147,9 @@ jobs:
           persist-credentials: false
       # .agents/skills/ must follow https://agentskills.io/specification.
       - run: python3 tools/validate-agent-skills.py
+      # Python tools without dependencies run here too (cheap, same runner).
+      - name: concurrency_test unit tests
+        run: python3 -m unittest discover -s tools/concurrency_test
 
   ci-ok:
     name: ci-ok

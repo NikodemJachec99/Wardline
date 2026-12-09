@@ -19,7 +19,7 @@ Mobile app for hospital staff: scan a patient wristband (NFC or QR) to open the 
 
 ## Status
 
-Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0004` are applied in the cloud and covered by pgTAP in CI. Still to come: hospital seed data (#19), offline cache (#48), concurrency script (#51), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
+Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0004` are applied in the cloud and covered by pgTAP in CI. Still to come: hospital seed data (#19), offline cache (#48), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
 
 Without `app/.env.json` the app starts on bundled sample data (`app/assets/demo/sample-data.json`) with demo controls, useful for UI work and golden tests. With it, it runs against Supabase.
 
