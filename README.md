@@ -45,7 +45,22 @@ What each role can do: Nurse moves patients, Doctor changes status, Admin manage
 
 **Android:** download the APK from the latest [release](https://github.com/NikodemJachec99/Wardline/releases) on the phone and allow installing from unknown sources. Release APKs are built against the cloud project. Or plug the phone in and use `flutter run` as below.
 
-**iPhone:** no installable file without a paid Apple developer account. Plug the iPhone into a Mac, open `app/ios/Runner.xcworkspace` once to pick your team for signing, then `flutter run -d <id> --dart-define-from-file=.env.json`. A free Apple ID (Personal Team) cannot sign the NFC capability: remove "Near Field Communication Tag Reading" locally in Xcode (don't commit that), then QR scanning works and the app runs for 7 days. NFC on iPhone needs the paid Apple Developer Program, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-issue-11).
+**iPhone:** no installable file without a paid Apple developer account, so you build it on a Mac. Checked on an iPhone 15 (iOS 27.3) with a free Apple ID (Personal Team):
+
+1. Plug the iPhone into the Mac with a cable and unlock it. `xcrun devicectl list devices` should show it as `available (paired)`.
+2. Open `app/ios/Runner.xcworkspace` once in Xcode, target **Runner** → **Signing & Capabilities** → pick your team. Don't commit `DEVELOPMENT_TEAM`.
+3. Free Apple ID only: remove "Near Field Communication Tag Reading" locally (Xcode, or the `nfc.readersession.formats` key in `app/ios/Runner/Runner.entitlements`). Don't commit that. Without it the app has no NFC, QR works.
+4. Create `app/.env.json` (below), then from `app/` build and install a release build, which keeps working after you unplug the phone:
+
+   ```bash
+   flutter build ios --release --dart-define-from-file=.env.json
+   xcrun devicectl device install app --device <device-id> build/ios/iphoneos/Runner.app
+   ```
+
+   Or `flutter run -d <device-id> --dart-define-from-file=.env.json` for a debug run attached to the Mac.
+5. First launch fails with "invalid code signature … not been explicitly trusted". On the iPhone: **Settings → General → VPN & Device Management → Apple Development: (your Apple ID) → Trust**, then open Wardline.
+
+A free Apple ID signs for 7 days: after that, build and install again. NFC on iPhone needs the paid Apple Developer Program, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-issue-11). NFC on Android works with the APK.
 
 `app/.env.json` for the cloud project (the publishable key is public by design; the `service_role` key never goes here):
 
