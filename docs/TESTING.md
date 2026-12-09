@@ -14,12 +14,12 @@ This file is the record of what was tested, on which devices, with what result a
 | Schema and RPCs | In the cloud project: `0001_schema.sql`–`0004_realtime.sql` (role checks, PT401/403/404/409/422, idempotency). | — |
 | RLS | `0002_rls.sql` in the cloud: signed-in staff read the 5 tables, nobody writes directly (`42501`), history is append-only. | — |
 | Realtime | `0004_realtime.sql` in the cloud; the app refetches on every change and after a reconnect. | — |
-| Hospital data | Test accounts exist (`nurse1/2`, `doctor1/2`, `admin`), departments and patients not yet: seed is #19. | 1–4, 6–8 on the cloud |
+| Hospital data | Seeded in the cloud (#19, `supabase/seed.sql`): 12 departments, 30 fictional patients, 75 transfers and 53 status changes (counted 9 Dec 2026), plus the five test accounts. Print matching cards with `tools/generate_tags`. | — |
 | Offline cache | In memory only: offline after a restart shows the sign-in screen. Drift cache is #48. | 7 (after a restart) |
-| Concurrency script | `tools/concurrency_test/concurrency_test.py` (#51): nurse login, N parallel calls, checks 1 success / N−1 × PT409 / +1 history row. Needs seeded patients (#19). | — |
+| Concurrency script | `tools/concurrency_test/concurrency_test.py` (#51): nurse login, N parallel calls, checks 1 success / N−1 × PT409 / +1 history row. Runs against the seeded patients. | — |
 | iOS NFC | Needs a paid Apple Developer account for the NFC capability ([BACKEND.md](BACKEND.md#ios-nfc-entitlement-issue-11)). | 1, 6 on iPhone |
 
-Every flow (scan, transfer, status, offline, conflict, live updates) is wired to the backend. Once the seed (#19) is in, all 8 tests can be run on phones against the cloud.
+Every flow (scan, transfer, status, offline, conflict, live updates) is wired to the backend and the cloud is seeded, so all 8 tests can be run on phones against the cloud (#52). Test 5 already passed, see below.
 
 ## Device matrix
 
@@ -66,7 +66,7 @@ Accounts: `nurse1`, `nurse2`, `doctor1`, `doctor2` `@wardline.test` ([BACKEND.md
 | 2 | Transfer as Nurse, change visible on the second device | ☐ | ☐ | | |
 | 3 | History entry: from, to, server time, actor | ☐ | ☐ | | |
 | 4 | Status change as Doctor | ☐ | ☐ | | |
-| 5 | Backend refuses unauthorized changes (UI bypass) | — | — | | |
+| 5 | Backend refuses unauthorized changes (UI bypass) | — | — | ✅ 5/5 PASS on the cloud, 9 Dec 2026 ([log](#how-to-run-each-test), test 5) | |
 | 6 | Unknown ID, cancelled scan, no NFC, camera denied | ☐ | ☐ | | |
 | 7 | Offline: banner, cache, writes blocked | ☐ | ☐ | | |
 | 8 | Repeated send and parallel transfers | ☐ | ☐ | | |
@@ -106,38 +106,35 @@ Proof: recording + query result.
 **5. Backend refuses unauthorized changes (UI bypass).** Terminal only, no app.
 
 ```bash
-URL=https://fqbyyrsmmhyvlakacioj.supabase.co
-ANON=<anon key from Project Settings › API>   # publishable, not service_role
-
-# Sign in as the nurse and keep the access token.
-NURSE_JWT=$(curl -s "$URL/auth/v1/token?grant_type=password" \
-  -H "apikey: $ANON" -H "Content-Type: application/json" \
-  -d '{"email":"nurse1@wardline.test","password":"<from the password manager>"}' \
-  | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
-
-# a) Nurse calls the status RPC → PT403
-curl -s "$URL/rest/v1/rpc/set_patient_status" \
-  -H "apikey: $ANON" -H "Authorization: Bearer $NURSE_JWT" -H "Content-Type: application/json" \
-  -d '{"p_patient_id":"<patient uuid>","p_status":"discharged","p_expected_version":1,
-       "p_request_id":"00000000-0000-4000-8000-000000000001","p_reason":"test"}'
-
-# b) Nurse writes the table directly, skipping the RPC
-curl -s -X PATCH "$URL/rest/v1/patients?id=eq.<patient uuid>" \
-  -H "apikey: $ANON" -H "Authorization: Bearer $NURSE_JWT" -H "Content-Type: application/json" \
-  -H "Prefer: return=representation" -d '{"status":"discharged"}'
-
-# c) No user token at all → the RPC is not executable for anon
-curl -s "$URL/rest/v1/rpc/set_patient_status" -H "apikey: $ANON" \
-  -H "Content-Type: application/json" -d '{}'
+bash tools/bypass_ui_test/bypass_ui.sh
 ```
 
-Expected:
-- a) `"code":"PT403"`, "Only doctors can change a patient's status."
-- b) `permission denied for table patients` (`42501`): `0002_rls.sql` revoked the write grants.
-- c) `permission denied for function set_patient_status` (`42501`, HTTP 401).
-- Afterwards the patient's status is unchanged (check in the app or with SQL).
+Five requests that skip the app: a nurse calls `set_patient_status` (→ `PT403`), a nurse `PATCH`es `patients` directly (→ `42501` permission denied), the RPC and a table read with the anon key only (→ 401), and a request with no API key (→ 401). Configuration, the same commands by hand and the expected bodies: [PERMISSIONS.md](PERMISSIONS.md#bypass-ui-test-acceptance-test-5). Every request is refused, so nothing changes.
 
-The same rule is covered automatically by `supabase/tests/0003_set_patient_status_roles_test.sql` (#60). Proof: terminal log.
+The same rules run in CI as pgTAP (`0002_rls_test.sql`, `0003_set_patient_status_roles_test.sql`, `0004_rls_and_rpc_test.sql`). Proof: terminal log.
+
+<details><summary>Run on the cloud project, 9 Dec 2026: 5/5 PASS</summary>
+
+```
+== 1. A nurse changes a status through the RPC -> PT403
+HTTP 403  {"code":"PT403","details":null,"hint":"Only doctors can change a patient's status.","message":"FORBIDDEN"}
+PASS: HTTP 403, PT403 FORBIDDEN
+== 2. A nurse writes the patients table directly (PATCH, no RPC) -> permission denied
+HTTP 403  {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT UPDATE ON public.patients TO authenticated;","message":"permission denied for table patients"}
+PASS: HTTP 403, 42501 permission denied for table patients
+== 3. No user token (anon key only) calls the RPC -> 401
+HTTP 401  {"code":"42501","details":null,"hint":null,"message":"permission denied for function set_patient_status"}
+PASS: HTTP 401, 42501 permission denied for function set_patient_status
+== 4. No user token reads patients -> 401
+HTTP 401  {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT SELECT ON public.patients TO anon;","message":"permission denied for table patients"}
+PASS: HTTP 401, 42501 permission denied for table patients
+== 5. No API key at all -> 401
+HTTP 401  {"message":"No API key found in request","hint":"No `apikey` request header or url param was found."}
+PASS: HTTP 401, No API key found in request
+RESULT: all 5 checks passed. The database refused every change the UI hides.
+```
+
+</details>
 
 **6. Unknown ID, cancelled scan, no NFC, camera denied.** Use the test tags from `tools/generate_tags` (end of `qr_sheet.pdf`).
 
