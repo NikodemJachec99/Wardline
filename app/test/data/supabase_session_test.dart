@@ -2,15 +2,18 @@
 // the staff profile; no profile = not a Wardline user; sign-out clears data.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wardline/app/state/providers.dart';
 import 'package:wardline/data/auth/auth_gateway.dart';
+import 'package:wardline/data/cache/hospital_cache.dart';
 import 'package:wardline/data/supabase/supabase_hospital_repository.dart';
 import 'package:wardline/domain/failures.dart';
 import 'package:wardline/domain/models.dart';
 
+import 'hospital_cache_test.dart' show MemoryCache;
 import 'supabase_repository_test.dart' show FakeBackend, nurseId;
 
 class FakeAuth implements AuthGateway {
@@ -131,6 +134,40 @@ void main() {
     expect(me.name, 'Anna Nowak-Lis');
     expect(me.email, 'a@wardline.test');
     expect(auth.signOuts, 0);
+  });
+
+  test('offline start with a cache → signed in from the cache', () async {
+    final cache = MemoryCache()
+      ..stored = CachedHospital(
+        rows: await backend.fetchAll(),
+        syncedAt: DateTime.utc(2026, 12, 8, 18),
+      );
+    backend.fetchError = const SocketException('no network');
+    final offlineRepo = SupabaseHospitalRepository(backend, cache: cache);
+    auth.user = const AuthUser(id: nurseId, email: 'anna@wardline.test');
+    final c2 = ProviderContainer(
+      overrides: [
+        hospitalRepositoryProvider.overrideWithValue(offlineRepo),
+        authGatewayProvider.overrideWithValue(auth),
+      ],
+    );
+    addTearDown(c2.dispose);
+    c2.read(sessionProvider);
+    await pumpEventQueue();
+    expect(c2.read(sessionProvider)?.name, 'Anna Nowak');
+    expect(c2.read(connectivityProvider).online, isFalse);
+    expect(
+      c2.read(connectivityProvider).syncedAt,
+      DateTime.utc(2026, 12, 8, 18),
+    );
+  });
+
+  test('offline start without a cache → stays on login', () async {
+    backend.fetchError = const SocketException('no network');
+    auth.user = const AuthUser(id: nurseId, email: 'anna@wardline.test');
+    c.read(sessionProvider);
+    await pumpEventQueue();
+    expect(c.read(sessionProvider), isNull);
   });
 
   test('session ended elsewhere → back to login', () async {

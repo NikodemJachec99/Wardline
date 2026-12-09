@@ -75,9 +75,13 @@ class FakeBackend implements HospitalBackend {
   final changesCtrl = StreamController<void>.broadcast();
   final connectionCtrl = StreamController<bool>.broadcast();
 
+  /// Set to make the next fetches fail (e.g. SocketException = offline).
+  Object? fetchError;
+
   @override
   Future<HospitalRows> fetchAll() async {
     fetches++;
+    if (fetchError != null) throw fetchError!;
     return HospitalRows(
       locations: [_loc('ER', 'Emergency', 0), _loc('CAR', 'Cardiology', 2)],
       profiles: [
@@ -409,6 +413,43 @@ void main() {
     expect(states, [false, true]);
     expect(backend.fetches, before + 1);
   });
+
+  test(
+    'device network (#49): down → offline at once; up → refetch, then live',
+    () async {
+      final net = StreamController<bool>.broadcast();
+      final r = SupabaseHospitalRepository(
+        backend,
+        realtimeDebounce: Duration.zero,
+        network: net.stream,
+      );
+      await r.refresh();
+      final states = <bool>[];
+      final sub = r.connection.listen(states.add);
+      final before = backend.fetches;
+
+      net.add(false);
+      await pumpEventQueue();
+      expect(states, [false], reason: 'no waiting for the Realtime heartbeat');
+      expect(backend.fetches, before);
+
+      // Interface up but still no internet: stays offline.
+      backend.fetchError = const SocketException('captive portal');
+      net.add(true);
+      await pumpEventQueue();
+      expect(states, [false]);
+
+      // Internet really back: refetch first, then live.
+      backend.fetchError = null;
+      net.add(false);
+      net.add(true);
+      await pumpEventQueue();
+      expect(states.last, isTrue);
+      expect(backend.fetches, before + 2);
+      await sub.cancel();
+      await net.close();
+    },
+  );
 
   test('findByCode reads only (no RPC)', () async {
     await repo.refresh();

@@ -24,12 +24,42 @@ class GenerateTagsTest(unittest.TestCase):
             w.writerows(rows)
         return p
 
-    def test_demo_data_is_valid(self):
+    def test_seed_is_the_default_and_valid(self):
+        self.assertEqual(gt.DEFAULT_INPUT.name, "seed.sql")
         tags = gt.build_tags(gt.DEFAULT_INPUT)
         patients = [t for t in tags if t.kind == "patient"]
-        self.assertGreater(len(patients), 0)
+        self.assertEqual(len(patients), 30, "the 30 seeded patients")
         for t in patients:
             self.assertRegex(t.payload, gt.CODE_RE)
+            self.assertRegex(t.name, r"^\S+ \S+")
+        self.assertEqual(patients[0].payload, "HPT-7K3M9QX2")
+        self.assertEqual(patients[0].name, "Jan Kowalczyk")
+
+    def test_demo_data_is_a_subset_of_the_seed(self):
+        demo = {t.payload for t in gt.build_tags(gt.DEMO_INPUT) if t.kind == "patient"}
+        seed = {t.payload for t in gt.build_tags(gt.DEFAULT_INPUT) if t.kind == "patient"}
+        self.assertEqual(len(demo), 12)
+        self.assertLessEqual(demo, seed)
+
+    def test_seed_rows_unquote_sql_strings(self):
+        p = self.tmp / "seed.sql"
+        p.write_text(
+            "insert into x values\n"
+            "  ('hpt-7k3m9qx2', 'Seán', 'O''Brien', 40, 'Test', interval '1 hour'),\n"
+            "  ( 'HPT-4QW8N2KD' , 'Maria' , 'Zielińska', 67, 'Test', interval '2 hours');\n",
+            encoding="utf-8",
+        )
+        tags = gt.build_tags(p)
+        self.assertEqual(
+            [(t.payload, t.name) for t in tags if t.kind == "patient"],
+            [("HPT-7K3M9QX2", "Seán O'Brien"), ("HPT-4QW8N2KD", "Maria Zielińska")],
+        )
+
+    def test_rejects_unknown_input_type(self):
+        p = self.tmp / "patients.txt"
+        p.write_text("HPT-7K3M9QX2", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            gt.build_tags(p)
 
     def test_test_tags_are_appended(self):
         tags = gt.build_tags(self.write_csv([["HPT-7K3M9QX2", "Jan Kowalczyk"]]))

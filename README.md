@@ -19,7 +19,7 @@ Mobile app for hospital staff: scan a patient wristband (NFC or QR) to open the 
 
 ## Status
 
-Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0005` are applied in the cloud and covered by pgTAP in CI. Admins change roles for real (`set_staff_role`, the person is signed out). Still to come: hospital seed data (#19), offline cache (#48), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
+Full app in active development, running on the Supabase cloud project: Supabase Auth sign-in, reads under RLS, writes only through the two RPCs, live updates over Realtime. Migrations `0001`–`0005` are applied in the cloud and covered by pgTAP in CI. Admins change roles for real (`set_staff_role`, the person is signed out). Seed data (#19): 12 departments on 3 floors and 30 fictional patients with their history, in the cloud and in every local `supabase start`. Still to come: offline cache (#48), device test run (#52). Details: [docs/TESTING.md](docs/TESTING.md).
 
 Without `app/.env.json` the app starts on bundled sample data (`app/assets/demo/sample-data.json`) with demo controls, useful for UI work and golden tests. With it, it runs against Supabase.
 
@@ -39,13 +39,28 @@ The cloud project has five test accounts. Sign in with different ones on several
 
 Password for all five: `Wardline-Test-2026`
 
-> These are throwaway test accounts on fictional data, and this repository is public: anyone who reads this can sign in. If someone messes with the data, reset the passwords (SQL in [docs/BACKEND.md](docs/BACKEND.md#konta-testowe)) and stop listing them here.
+> These are throwaway test accounts on fictional data, and this repository is public: anyone who reads this can sign in. If someone messes with the data, reset the passwords (SQL in [docs/BACKEND.md](docs/BACKEND.md#konta-testowe-18)) and stop listing them here.
 
 What each role can do: Nurse moves patients, Doctor changes status, Admin manages staff roles (not patients). Nobody can change their own role.
 
 **Android:** download the APK from the latest [release](https://github.com/NikodemJachec99/Wardline/releases) on the phone and allow installing from unknown sources. Release APKs are built against the cloud project. Or plug the phone in and use `flutter run` as below.
 
-**iPhone:** no installable file without a paid Apple developer account. Plug the iPhone into a Mac, open `app/ios/Runner.xcworkspace` once to pick your team for signing, then `flutter run -d <id> --dart-define-from-file=.env.json`. A free Apple ID (Personal Team) cannot sign the NFC capability: remove "Near Field Communication Tag Reading" locally in Xcode (don't commit that), then QR scanning works and the app runs for 7 days. NFC on iPhone needs the paid Apple Developer Program, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-issue-11).
+**iPhone:** no installable file without a paid Apple developer account, so you build it on a Mac. Checked on an iPhone 15 (iOS 27.3) with a free Apple ID (Personal Team):
+
+1. Plug the iPhone into the Mac with a cable and unlock it. `xcrun devicectl list devices` should show it as `available (paired)`.
+2. Open `app/ios/Runner.xcworkspace` once in Xcode, target **Runner** → **Signing & Capabilities** → pick your team. Don't commit `DEVELOPMENT_TEAM`.
+3. Free Apple ID only: remove "Near Field Communication Tag Reading" locally (Xcode, or the `nfc.readersession.formats` key in `app/ios/Runner/Runner.entitlements`). Don't commit that. Without it the app has no NFC, QR works.
+4. Create `app/.env.json` (below), then from `app/` build and install a release build, which keeps working after you unplug the phone:
+
+   ```bash
+   flutter build ios --release --dart-define-from-file=.env.json
+   xcrun devicectl device install app --device <device-id> build/ios/iphoneos/Runner.app
+   ```
+
+   Or `flutter run -d <device-id> --dart-define-from-file=.env.json` for a debug run attached to the Mac.
+5. First launch fails with "invalid code signature … not been explicitly trusted". On the iPhone: **Settings → General → VPN & Device Management → Apple Development: (your Apple ID) → Trust**, then open Wardline.
+
+A free Apple ID signs for 7 days: after that, build and install again. NFC on iPhone needs the paid Apple Developer Program, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-issue-11). NFC on Android works with the APK.
 
 `app/.env.json` for the cloud project (the publishable key is public by design; the `service_role` key never goes here):
 
@@ -74,7 +89,7 @@ docs/       PLAN.md (source of truth) + architecture, backend, permissions, test
 | Dart | 3.13.7 (bundled with Flutter) |
 | JDK | 17 (Android Gradle Plugin 9.x) |
 | Xcode | latest stable, macOS only, for iOS builds |
-| Supabase CLI | 3.0.0 (+ Docker for the local stack) |
+| Supabase CLI | 3.0.0, installed as the `supabase` command (+ Docker running, for the local stack). How to install: [docs/BACKEND.md](docs/BACKEND.md#od-zera-do-działającego-projektu) |
 
 ## Quick start
 
@@ -86,15 +101,18 @@ flutter pub get
 flutter run --dart-define-from-file=.env.json
 ```
 
-Run on a physical device: plug it in, `flutter devices`, then `flutter run -d <id> --dart-define-from-file=.env.json`. NFC needs a real phone. iOS also needs the NFC entitlement, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-krok-ręczny).
+Run on a physical device: plug it in, `flutter devices`, then `flutter run -d <id> --dart-define-from-file=.env.json`. NFC needs a real phone. iOS also needs the NFC entitlement, see [docs/BACKEND.md](docs/BACKEND.md#ios-nfc-entitlement-issue-11).
 
-Local backend:
+Local backend (full steps, incl. Windows: [docs/BACKEND.md](docs/BACKEND.md#od-zera-do-działającego-projektu)):
 
 ```bash
-supabase start        # from the repo root, needs Docker
-supabase db reset     # migrations (+ seed.sql once #19 lands)
-supabase test db      # pgTAP
+supabase start                              # from the repo root, needs Docker: migrations + seed.sql
+bash tools/seed_accounts/seed_accounts.sh   # passwords for the 5 test accounts (Git Bash on Windows)
+supabase test db                            # pgTAP
+supabase db reset                           # only to start over from a clean database
 ```
+
+The app on the local backend: `app/.env.json` with `"SUPABASE_URL": "http://127.0.0.1:54321"` and `ANON_KEY` from `supabase status`. On an Android phone or emulator run `adb reverse tcp:54321 tcp:54321` first (again after every replug), otherwise the app shows offline.
 
 `.env.json` is git-ignored. The `service_role` key never goes into the app or the repo.
 

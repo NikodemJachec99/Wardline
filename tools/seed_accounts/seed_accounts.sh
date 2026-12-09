@@ -30,6 +30,10 @@ fi
 : "${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY (never put it in the app or the repo)}"
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 
+# JSON bodies go through stdin (--data-binary @-), not -d "$body": a native
+# Windows curl (Git Bash, MSYS2 ucrt64) re-encodes command-line arguments in
+# the ANSI codepage, so "Zając" or "07:00–19:00" arrive as invalid JSON.
+# On Windows run this from Git Bash, not PowerShell's `bash` (that is WSL).
 key="$SUPABASE_SERVICE_ROLE_KEY"
 auth=(-H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json")
 
@@ -55,7 +59,7 @@ for row in "${accounts[@]}"; do
   fi
 
   body="$(jq -n --arg e "$email" --arg p "$password" '{email: $e, password: $p, email_confirm: true}')"
-  created="$(curl -sS "${auth[@]}" -X POST "$SUPABASE_URL/auth/v1/admin/users" -d "$body")"
+  created="$(curl -sS "${auth[@]}" -X POST "$SUPABASE_URL/auth/v1/admin/users" --data-binary @- <<<"$body")"
   id="$(jq -r '.id // empty' <<<"$created")"
   if [ -z "$id" ]; then
     # Already registered: find it and reset the password.
@@ -63,7 +67,7 @@ for row in "${accounts[@]}"; do
       jq -r --arg e "$email" '.users[] | select(.email == $e) | .id')"
     [ -n "$id" ] || { echo "Could not create $email: $created" >&2; exit 1; }
     curl -fsS "${auth[@]}" -X PUT "$SUPABASE_URL/auth/v1/admin/users/$id" \
-      -d "$(jq -n --arg p "$password" '{password: $p}')" >/dev/null
+      --data-binary @- <<<"$(jq -n --arg p "$password" '{password: $p}')" >/dev/null
   fi
 
   if [ -n "$home" ] && ! grep -qx "$home" <<<"$locations"; then
@@ -74,6 +78,6 @@ for row in "${accounts[@]}"; do
       home_location: (if $h == "" then null else $h end),
       shift_label: (if $s == "" then null else $s end)}')"
   curl -fsS "${auth[@]}" -H "Prefer: resolution=merge-duplicates" \
-    -X POST "$SUPABASE_URL/rest/v1/profiles?on_conflict=id" -d "$profile" >/dev/null
+    -X POST "$SUPABASE_URL/rest/v1/profiles?on_conflict=id" --data-binary @- <<<"$profile" >/dev/null
   echo "ok  $email  ($role${home:+, $home})"
 done

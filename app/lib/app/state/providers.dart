@@ -140,8 +140,9 @@ class SessionController extends Notifier<StaffMember?> {
       final member = await _resolve(user);
       if (member != null) state = member;
     } on WlFailure {
-      // Offline on start: stay on the login screen until there is a
-      // connection (the offline cache is issue #48).
+      // Offline on start with nothing cached on this phone: stay on the
+      // login screen until there is a connection. With a cache, _resolve
+      // already succeeded from it (read only, offline banner).
     }
   }
 
@@ -234,7 +235,9 @@ class ConnectivityController extends Notifier<ConnectivityStatus> {
       }
     });
     return ConnectivityStatus(
-      state: WlConnectionState.live,
+      state: repo is SupabaseHospitalRepository && repo.servingCache
+          ? WlConnectionState.offline
+          : WlConnectionState.live,
       syncedAt: ref.read(hospitalProvider).syncedAt,
     );
   }
@@ -246,7 +249,8 @@ class ConnectivityController extends Notifier<ConnectivityStatus> {
       if (state.online) {
         state = ConnectivityStatus(
           state: WlConnectionState.offline,
-          syncedAt: state.syncedAt,
+          // The data on screen: last fetch, or the offline cache's sync time.
+          syncedAt: ref.read(hospitalRepositoryProvider).current.syncedAt,
         );
       }
       return;
