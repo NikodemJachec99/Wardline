@@ -6,18 +6,20 @@ This file is the record of what was tested, on which devices, with what result a
 
 **Legend:** ✅ passed · ❌ failed (link the bug issue) · ☐ not run yet · — not applicable
 
-## Where we are (25 Nov 2026)
+## Where we are (9 Dec 2026)
 
 | Area | State | Blocks tests |
 |---|---|---|
-| App data | Runs on the bundled demo hospital (`app/assets/demo/sample-data.json`). The Supabase repository is #16. | 1–4, 7, 8 against the real backend |
-| Schema and RPCs | In the cloud project: `0001_schema.sql`, `0003_rpc.sql` (role checks, PT401/403/404/409/422, idempotency). | — |
-| RLS | Enabled on all 5 tables with **no policies** (deny by default). Read policies, revoked write grants and append-only triggers are `0002_rls.sql` (#27). | 2–4 (the app can't read), part of 5 |
-| Realtime | Publication not set up yet (#42). | 2 |
-| Concurrency script | `tools/concurrency_test` is a skeleton. | 8 (script part) |
+| App | Full app on the Supabase cloud project (#105): Supabase Auth sign-in + profile, reads under RLS, writes only through the RPCs, PT409 conflict screen, timeout with the same `client_request_id`. Without `app/.env.json` it falls back to bundled sample data. | — |
+| Schema and RPCs | In the cloud project: `0001_schema.sql`–`0004_realtime.sql` (role checks, PT401/403/404/409/422, idempotency). | — |
+| RLS | `0002_rls.sql` in the cloud: signed-in staff read the 5 tables, nobody writes directly (`42501`), history is append-only. | — |
+| Realtime | `0004_realtime.sql` in the cloud; the app refetches on every change and after a reconnect. | — |
+| Hospital data | Test accounts exist (`nurse1/2`, `doctor1/2`, `admin`), departments and patients not yet: seed is #19. | 1–4, 6–8 on the cloud |
+| Offline cache | In memory only: offline after a restart shows the sign-in screen. Drift cache is #48. | 7 (after a restart) |
+| Concurrency script | `tools/concurrency_test` is a skeleton (#51). | 8 (script part) |
 | iOS NFC | Needs a paid Apple Developer account for the NFC capability ([BACKEND.md](BACKEND.md#ios-nfc-entitlement-issue-11)). | 1, 6 on iPhone |
 
-The app's flows already work end to end on demo data (scan, transfer, status, offline, conflict), so tests 1, 6 and 7 can be rehearsed on phones today.
+Every flow (scan, transfer, status, offline, conflict, live updates) is wired to the backend. Once the seed (#19) is in, all 8 tests can be run on phones against the cloud.
 
 ## Device matrix
 
@@ -78,7 +80,7 @@ Accounts: `nurse1`, `nurse2`, `doctor1`, `doctor2` `@wardline.test` ([BACKEND.md
 4. Expected: the same patient and ID, and **nothing was written** (scanning only opens the record; the patient's history has no new entry).
 Proof: screen recording.
 
-**2. Transfer as Nurse, change visible on the second device.** Needs #16, #27, #42.
+**2. Transfer as Nurse, change visible on the second device.**
 1. iPhone `nurse1`, Android `doctor1`, both on the dashboard.
 2. iPhone: open a patient → **Transfer patient** → choose a department → **Confirm transfer**.
 3. Expected on the iPhone: spinner, then the checkmark only after the server answered, then the new location.
@@ -131,7 +133,7 @@ curl -s "$URL/rest/v1/rpc/set_patient_status" -H "apikey: $ANON" \
 
 Expected:
 - a) `"code":"PT403"`, "Only doctors can change a patient's status."
-- b) today: `[]`, 0 rows changed (RLS has no write policy). After `0002_rls.sql` (#27) revokes the write grants: `permission denied for table patients` (`42501`).
+- b) `permission denied for table patients` (`42501`): `0002_rls.sql` revoked the write grants.
 - c) `permission denied for function set_patient_status` (`42501`, HTTP 401).
 - Afterwards the patient's status is unchanged (check in the app or with SQL).
 
@@ -157,7 +159,7 @@ Proof: recording per platform.
 4. Turn airplane mode off → "Back online · synced hh:mm" and fresh data.
 Proof: recording.
 
-**8. Repeated send and parallel transfers.** Needs #16 and the concurrency script.
+**8. Repeated send and parallel transfers.** Step 3 needs the concurrency script (#51).
 1. Triple-tap **Confirm transfer** quickly → exactly one transfer: `select count(*) from location_history where client_request_id = '<id>';` → 1.
 2. iPhone `nurse1` and Android `nurse2` open the same patient, choose different departments and confirm at the same time → one sees the checkmark, the other the conflict screen ("Refresh and choose again"), never an automatic retry.
 3. `tools/concurrency_test` with 50 parallel calls → exactly 1 success, 49 × PT409, +1 history row.
@@ -169,9 +171,9 @@ Proof: recording of step 2, query result of step 1, script log of step 3.
 |---|---|---|---|
 | Dart unit + widget | `cd app && flutter test` | local, CI `analyze-test` | patient code parser, KPI and feed logic, every screen's states (loading, empty, error, offline), role-based actions, scan never writes, conflict and timeout flows, text scale 2.0, reduced motion |
 | Golden images | part of `flutter test` | **CI only** (`ubuntu-latest`) | pixel snapshots of widgets and screens; they were generated on Linux and fail on Windows and macOS because fonts render differently, so run them in CI or regenerate on Linux |
-| pgTAP | `supabase test db` | local with Docker, CI `supabase-db-test` | schema, `patient_code` CHECK, RPC privileges (`0001_schema_test.sql`); only a doctor changes status (`0003_set_patient_status_roles_test.sql`, #60). RLS, idempotency and PT409 tests: #31 |
+| pgTAP | `supabase test db` | local with Docker, CI `supabase-db-test` | schema, `patient_code` CHECK, RPC privileges (`0001_schema_test.sql`); read policies and no direct writes (`0002_rls_test.sql`), append-only history (`0002_history_append_only_test.sql`), only a doctor changes status (`0003_set_patient_status_roles_test.sql`), RLS + RPC idempotency and PT409 (`0004_rls_and_rpc_test.sql`), Realtime publication (`0004_realtime_test.sql`) |
 | Python | `python -m unittest discover tools/generate_tags` | local | tag CSV and QR sheet generator |
-| Concurrency | `tools/concurrency_test` | local / demo | skeleton, see test 8 |
+| Concurrency | `tools/concurrency_test` | local / demo | skeleton (#51), see test 8 |
 
 ## Known limitations
 
@@ -182,7 +184,7 @@ Written to be honest, not to look good. Update it after #52.
 - **One version for location and status.** A doctor's status change and a nurse's transfer of the same patient at the same moment conflict even though they touch different fields (PLAN §5.3 decision: simpler and safe, sometimes a false conflict).
 - **iOS NFC uses the system sheet.** The app can't show its own UI while the iPhone is reading, and NFC needs a paid Apple Developer account.
 - **Offline is read-only.** Nothing is queued; every change needs a connection (by design).
-- **The app still runs on demo data** until the Supabase repository (#16), read policies (#27) and realtime (#42) land. Results above are only valid for the build named in the device matrix.
+- **Offline cache lives in memory.** Data stays on screen while the connection drops, but a restart without a connection lands on the sign-in screen until the Drift cache (#48). Results above are only valid for the build named in the device matrix.
 - **Golden tests are Linux-only** (see Automated tests).
 - **Timeline entries from earlier days show only the time** (e.g. "15:20" for yesterday). Known, to be fixed together with a golden refresh.
-- **Sign-in shows every failure as "You're offline".** Once Supabase Auth is wired (#16), server errors need their own message.
+- **Sign-in has two messages only:** wrong credentials (also for an account without a staff profile) and "You're offline" for every other failure (no connection, server error).

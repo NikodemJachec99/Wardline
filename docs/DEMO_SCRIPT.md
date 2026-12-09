@@ -59,7 +59,7 @@ Whoever's area it is speaks; the others operate. Every member must be able to ex
 ### 6:00 Test 5: backend refuses a UI bypass (Nikodem, terminal)
 Prepare the terminal before the demo (see Preparation) so no key or password is typed on the projector.
 1. `curl` as the nurse to `rpc/set_patient_status` → `PT403`, "Only doctors can change a patient's status."
-2. `curl -X PATCH /rest/v1/patients` as the nurse → nothing changed (0 rows today; `permission denied` after #27).
+2. `curl -X PATCH /rest/v1/patients` as the nurse → `permission denied for table patients` (`42501`).
 3. `curl` without a user token → `permission denied for function set_patient_status`.
 - Say: "The app hides the button, but the database is what refuses. The same rule is a pgTAP test in CI."
 - Commands: [TESTING.md › test 5](TESTING.md#how-to-run-each-test).
@@ -107,7 +107,7 @@ The Analytics screen exists as a tablet route but has no entry point in the phon
 
 ## Dependencies
 
-Tests 2–4 and 8 need the app on the real backend: Supabase repository (#16), read policies (#27) and realtime (#42), plus the concurrency script. Test 5 works against the cloud project today. Tests 1, 6 and 7 can be rehearsed on demo data now. If a dependency is not ready on demo day, show that test from the backup recording and say so.
+The app runs on the Supabase cloud project (repository, Auth, RLS and Realtime are in). Still needed: hospital seed data (#19) for tests 1–4 and 6–8, and the concurrency script (#51) for test 8 step 3. Test 5 works against the cloud project today. Until the seed is in, tests 1, 6 and 7 can be rehearsed on the sample-data build (run without `.env.json`). If a dependency is not ready on demo day, show that test from the backup recording and say so.
 
 ## Recordings
 
