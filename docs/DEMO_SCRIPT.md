@@ -107,7 +107,7 @@ The Analytics screen exists as a tablet route but has no entry point in the phon
 
 ## Dependencies
 
-The app runs on the Supabase cloud project (repository, Auth, RLS and Realtime are in). Still needed: hospital seed data (#19) for tests 1–4 and 6–8. Test 5 works against the cloud project today. Until the seed is in, tests 1, 6 and 7 can be rehearsed on the sample-data build (run without `.env.json`). If a dependency is not ready on demo day, show that test from the backup recording and say so.
+The app runs on the Supabase cloud project (repository, Auth, RLS, Realtime and the hospital seed data from #19 are in), so tests 1–8 can be rehearsed against the cloud project. The sample-data build (run without `.env.json`) still works as a fallback for tests 1, 6 and 7. If a dependency is not ready on demo day, show that test from the backup recording and say so.
 
 ## Recordings
 

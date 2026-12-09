@@ -4,11 +4,16 @@
 
 ## Od zera do działającego projektu
 
-1. Zainstaluj Supabase CLI 3.0.0 i Docker.
-2. `supabase start` w katalogu głównym repo.
-3. `supabase db reset` (migracje + `seed.sql`, niżej).
-4. Hasła kont testowych (#18): `bash tools/seed_accounts/seed_accounts.sh` (niżej). Bez tego konta z seeda istnieją, ale nie da się na nie zalogować.
-5. Skopiuj URL i **anon key** do `app/.env.json`. `service_role` nigdy nie trafia do aplikacji.
+1. Zainstaluj Docker (Docker Desktop musi być **uruchomiony**) i Supabase CLI 3.0.0 jako polecenie `supabase`:
+   - macOS: `brew install supabase/tap/supabase`
+   - Windows: `scoop bucket add supabase https://github.com/supabase/scoop-bucket.git` i `scoop install supabase`
+   - bez instalacji: `npx supabase@3.0.0 <komenda>` działa dla kroków 2, 3 i 6, ale `seed_accounts.sh` woła `supabase status` i wtedy nie znajdzie adresu. Podaj mu `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` (`API_URL` i `SERVICE_ROLE_KEY` z `npx supabase@3.0.0 status -o env`).
+2. `supabase start` w katalogu głównym repo. Pierwszy start pobiera obrazy (kilka minut), potem sam wgrywa migracje i `seed.sql`.
+3. `supabase db reset` tylko wtedy, gdy chcesz zacząć od czystej bazy (migracje + `seed.sql` od nowa). Zaraz po pierwszym `supabase start` niepotrzebny.
+4. Hasła kont testowych (#18): `bash tools/seed_accounts/seed_accounts.sh` (niżej). Bez tego konta z seeda istnieją, ale nie da się na nie zalogować. Windows: z **Git Bash**, potrzebny `jq`; do czasu #113 skrypt pada tam z `curl: (22) ... 400`.
+5. `app/.env.json`: `SUPABASE_URL` = `http://127.0.0.1:54321`, `SUPABASE_ANON_KEY` = `ANON_KEY` z `supabase status`. `service_role` nigdy nie trafia do aplikacji.
+   - Android (telefon na kablu albo emulator): `adb reverse tcp:54321 tcp:54321`, bo `127.0.0.1` na telefonie to telefon, nie komputer. Po każdym odłączeniu kabla jeszcze raz, inaczej aplikacja pokazuje offline.
+   - iPhone: najprościej projekt w chmurze (README → "Testing on phones").
 6. `supabase test db` (pgTAP z `supabase/tests/`).
 
 ## Migracje
