@@ -6,8 +6,8 @@
 
 1. Zainstaluj Supabase CLI 3.0.0 i Docker.
 2. `supabase start` w katalogu głównym repo.
-3. `supabase db reset` (migracje + `seed.sql`, jeśli jest).
-4. Konta testowe (#18): `bash tools/seed_accounts/seed_accounts.sh` (niżej).
+3. `supabase db reset` (migracje + `seed.sql`, niżej).
+4. Hasła kont testowych (#18): `bash tools/seed_accounts/seed_accounts.sh` (niżej). Bez tego konta z seeda istnieją, ale nie da się na nie zalogować.
 5. Skopiuj URL i **anon key** do `app/.env.json`. `service_role` nigdy nie trafia do aplikacji.
 6. `supabase test db` (pgTAP z `supabase/tests/`).
 
@@ -106,6 +106,19 @@ update auth.users
  where email like '%@wardline.test';
 ```
 - `home_location` ustawia się tylko wtedy, gdy oddział już istnieje (seed oddziałów to #19).
+- Po `supabase db reset` te same konta już są (zakłada je `seed.sql`, bez hasła). Skrypt je znajduje i tylko ustawia hasło i profil.
+
+## Dane testowe: `supabase/seed.sql` (#19)
+
+`supabase db reset` wczytuje go po migracjach (`config.toml` → `[db.seed]`). Same dane, bez schematu, RLS i grantów. **Tylko fikcyjne dane.**
+
+- 12 oddziałów na 3 piętrach z geometrią mapy (`map_*`) z `design/handoff/sample-data.json` (`map.d` → `map_h`).
+- 30 pacjentów z kodami `HPT-XXXXXXXX` (pierwsze 12 to pacjenci z designu, np. Jan Kowalczyk ER → RAD → INT → LAB).
+- Historia każdego pacjenta: przyjęcie (`from_location = null`, status `null → admitted`), potem transfery i zmiany statusu. Czasy liczone od `now()`, więc dashboard i analityka zawsze mają dane z dzisiaj. `version` = 1 + liczba zmian.
+- Autorzy historii to pięć kont z tabeli wyżej. Seed zakłada je bez hasła; hasła ustawia `seed_accounts.sh`.
+- Można puścić drugi raz: istniejące oddziały, konta i pacjenci zostają, a pacjent, który już jest, nie dostaje nowej historii.
+- Testy pgTAP zaczynają od pustych tabel (każdy plik czyści je na starcie, rollback na końcu przywraca seed).
+- W chmurze `db push` nie wgrywa seeda. Jednorazowo: `supabase db push --include-seed` albo `psql "$DB_URL" -f supabase/seed.sql`.
 
 ## iOS: NFC entitlement (issue #11)
 
