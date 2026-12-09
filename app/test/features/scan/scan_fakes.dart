@@ -8,7 +8,9 @@ import 'package:wardline/app/app.dart';
 import 'package:wardline/app/router.dart';
 import 'package:wardline/app/state/providers.dart';
 import 'package:wardline/data/demo/demo_hospital_repository.dart';
+import 'package:wardline/core/id/patient_code.dart';
 import 'package:wardline/features/scan/data/nfc_reader.dart';
+import 'package:wardline/features/scan/data/nfc_writer.dart';
 import 'package:wardline/features/scan/data/qr_source.dart';
 import 'package:wardline/features/scan/data/resolve_patient.dart';
 
@@ -50,6 +52,44 @@ class FakeNfcReader implements NfcReader {
     final c = _pending;
     _pending = null;
     if (c != null && !c.isCompleted) c.complete(const NfcReadCancelled());
+  }
+}
+
+/// NFC writer the test drives: [emit] completes the pending write.
+class FakeNfcWriter implements NfcWriter {
+  FakeNfcWriter({this.support = NfcSupport.ready});
+
+  NfcSupport support;
+  final List<String> written = [];
+  Completer<NfcWriteResult>? _pending;
+
+  bool get writing => _pending != null;
+
+  @override
+  Future<NfcSupport> availability() async => support;
+
+  @override
+  Future<NfcWriteResult> writeOnce(
+    PatientCode code, {
+    required String iosAlertMessage,
+  }) {
+    written.add(code.value);
+    final c = Completer<NfcWriteResult>();
+    _pending = c;
+    return c.future;
+  }
+
+  void emit(NfcWriteResult result) {
+    final c = _pending;
+    _pending = null;
+    c?.complete(result);
+  }
+
+  @override
+  Future<void> stop() async {
+    final c = _pending;
+    _pending = null;
+    if (c != null && !c.isCompleted) c.complete(const NfcWriteCancelled());
   }
 }
 
@@ -96,12 +136,15 @@ class ScanRig {
   ScanRig({
     DemoHospitalRepository? repo,
     FakeNfcReader? reader,
+    FakeNfcWriter? writer,
     this.as = 'Anna Nowak',
   }) : repo = repo ?? demoRepository(),
-       reader = reader ?? FakeNfcReader();
+       reader = reader ?? FakeNfcReader(),
+       writer = writer ?? FakeNfcWriter();
 
   final DemoHospitalRepository repo;
   final FakeNfcReader reader;
+  final FakeNfcWriter writer;
   final String? as;
   final List<FakeQrSource> qrSources = [];
 
@@ -128,6 +171,7 @@ class ScanRig {
         as: as,
         overrides: [
           nfcReaderProvider.overrideWithValue(reader),
+          nfcWriterProvider.overrideWithValue(writer),
           qrSourceFactoryProvider.overrideWithValue(() {
             final q = FakeQrSource();
             qrSources.add(q);

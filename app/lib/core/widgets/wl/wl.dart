@@ -20,6 +20,7 @@ export 'wl_search_bar.dart';
 export 'wl_skeleton.dart';
 export 'wl_states.dart';
 export 'wl_status_chip.dart';
+export 'wl_text_field.dart';
 export 'wl_timeline_item.dart';
 export 'wl_toast.dart';
 export 'wl_transfer_path.dart';

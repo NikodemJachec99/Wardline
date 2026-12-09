@@ -482,6 +482,85 @@ void main() {
     );
   });
 
+  Row newPatientRow() => {
+    'id': '10000000-0000-4000-8000-0000000000aa',
+    'patient_code': 'HPT-NEW00001',
+    'first_name': 'Ola',
+    'last_name': 'Nowa',
+    'age': 30,
+    'condition': 'Pneumonia',
+    'admission_date': '2026-12-09T10:00:00Z',
+    'current_location': 'ER',
+    'status': 'admitted',
+    'last_updated': '2026-12-09T10:00:00Z',
+    'location_updated_at': '2026-12-09T10:00:00Z',
+    'version': 1,
+  };
+
+  Future<Patient> createOla() => repo.createPatient(
+    firstName: 'Ola',
+    lastName: 'Nowa',
+    age: 30,
+    condition: 'Pneumonia',
+    location: 'ER',
+    requestId: 'req-ola',
+    by: nurse,
+    code: 'HPT-NEW00001',
+    identifiedBy: 'QR',
+  );
+
+  test('createPatient calls create_patient once, then refetches', () async {
+    await repo.refresh();
+    final before = backend.fetches;
+    backend.rpcResult = newPatientRow();
+    final p = await createOla();
+    final (fn, params) = backend.calls.single;
+    expect(fn, 'create_patient');
+    expect(params, {
+      'p_first_name': 'Ola',
+      'p_last_name': 'Nowa',
+      'p_age': 30,
+      'p_condition': 'Pneumonia',
+      'p_location': 'ER',
+      'p_request_id': 'req-ola',
+      'p_patient_code': 'HPT-NEW00001',
+      'p_identified_by': 'QR',
+    });
+    expect(p.code, 'HPT-NEW00001');
+    expect(p.status, PatientStatus.admitted);
+    expect(backend.fetches, before + 1);
+  });
+
+  test('createPatient: CODE_TAKEN and PT403 become typed failures', () async {
+    backend.rpcError = const PostgrestException(
+      message: 'CODE_TAKEN',
+      code: 'PT422',
+    );
+    await expectLater(
+      createOla(),
+      throwsA(
+        isA<InvalidRequestFailure>().having(
+          (f) => f.isCodeTaken,
+          'isCodeTaken',
+          isTrue,
+        ),
+      ),
+    );
+    backend.rpcError = const PostgrestException(message: 'x', code: 'PT403');
+    await expectLater(createOla(), throwsA(isA<ForbiddenFailure>()));
+  });
+
+  test('createPatient: no answer in time keeps the request id', () async {
+    backend.rpcResult = newPatientRow();
+    backend.rpcDelay = const Duration(milliseconds: 200);
+    await expectLater(
+      createOla(),
+      throwsA(
+        isA<TimeoutFailure>().having((f) => f.requestId, 'id', 'req-ola'),
+      ),
+    );
+  });
+
   test('clear() on sign-out drops data and Realtime', () async {
     await repo.refresh();
     await repo.clear();

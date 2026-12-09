@@ -13,6 +13,7 @@ import '../../../app/state/providers.dart' hide AppSettings;
 import '../../../core/theme/wl_tokens.dart';
 import '../../../core/widgets/wl/wl.dart';
 import '../../../domain/models.dart';
+import '../../patients/presentation/add_patient_copy.dart';
 import '../../status/presentation/change_status_sheet.dart';
 import '../../transfer/presentation/choose_destination_sheet.dart';
 import '../data/nfc_reader.dart';
@@ -274,7 +275,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       case ScanInvalid():
         await _showInvalid(method);
       case ScanUnknown(:final code):
-        await _showUnknown(code.value);
+        await _showUnknown(code.value, method);
       case ScanFound(:final patient):
         await _showSummary(patient, method);
     }
@@ -325,8 +326,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _resume(startIosSession: choice == ScanIssueChoice.primary);
   }
 
-  Future<void> _showUnknown(String code) async {
+  Future<void> _showUnknown(String code, String method) async {
     final t = WlTokens.of(context);
+    // Register only for roles that may add patients, and only online: the
+    // scan itself stays read-only, the form is a separate deliberate step.
+    final canRegister =
+        (ref.read(sessionProvider)?.role.canAddPatients ?? false) &&
+        ref.read(connectivityProvider).online;
     final choice = await showWlBottomSheet<ScanIssueChoice>(
       context: context,
       builder: (context) => ScanIssueSheet(
@@ -349,9 +355,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         body: ScanCopy.unknownBody,
         primaryLabel: ScanCopy.searchPatient,
         secondaryLabel: ScanCopy.scanAgain,
+        registerLabel: canRegister ? AddPatientCopy.register : null,
       ),
     );
     if (!mounted) return;
+    if (choice == ScanIssueChoice.register) {
+      await context.push(Routes.addPatient(code: code, via: method));
+      _resume();
+      return;
+    }
     if (choice == ScanIssueChoice.primary) {
       context.go(Routes.patients);
       return;

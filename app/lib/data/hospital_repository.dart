@@ -88,6 +88,22 @@ abstract interface class HospitalRepository {
     String? reason,
   });
 
+  /// RPC `create_patient(…)` (migration 0006). Nurse or Doctor admits a new
+  /// patient to [location]. [code] comes from a scanned card; null = the
+  /// server picks a free one. Throws a WlFailure; a code someone already has
+  /// is `InvalidRequestFailure(codeTaken)`.
+  Future<Patient> createPatient({
+    required String firstName,
+    required String lastName,
+    required int age,
+    required String condition,
+    required String location,
+    required String requestId,
+    required StaffMember by,
+    String? code,
+    String? identifiedBy,
+  });
+
   /// Full refetch (after reconnect: Realtime does not replay missed events).
   Future<void> refresh();
 

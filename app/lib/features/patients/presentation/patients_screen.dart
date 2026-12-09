@@ -13,6 +13,7 @@ import '../../../core/widgets/wl/wl.dart';
 import '../../../data/hospital_repository.dart';
 import '../../../domain/failures.dart';
 import '../../../domain/models.dart';
+import 'add_patient_copy.dart';
 import 'patient_filters_sheet.dart';
 import 'patient_list_model.dart';
 
@@ -117,6 +118,8 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
           activeCount: _filter.activeCount,
           onTap: loading ? null : () => _openFilters(snap),
         ),
+        if (me?.role.canAddPatients ?? false)
+          _AddButton(onTap: () => context.push(Routes.addPatient())),
       ],
     );
 
@@ -405,6 +408,42 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
 }
 
 /// 44 visual / 48 hit filter button with an active-filter count.
+/// Header "+" (Nurse, Doctor): opens Add patient. Same 48dp square as the
+/// filter button. Offline it still opens; the form replaces its submit.
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = WlTokens.of(context);
+    final c = t.colors;
+    return Semantics(
+      button: true,
+      label: AddPatientCopy.title,
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: t.space.touchMin,
+        child: Center(
+          child: Material(
+            color: c.primaryInk,
+            shape: RoundedRectangleBorder(borderRadius: t.radius.inputBr),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox.square(
+                dimension: t.space.touchMin - t.space.xxs,
+                child: Icon(WlIcons.plus, size: 20, color: c.onPrimary),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FilterButton extends StatelessWidget {
   const _FilterButton({required this.activeCount, required this.onTap});
 
