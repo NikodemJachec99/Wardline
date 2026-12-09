@@ -71,6 +71,23 @@ A free Apple ID signs for 7 days: after that, build and install again. NFC on iP
 }
 ```
 
+## Test QR codes
+
+Scan these from the screen with the app's QR scanner (Scan → QR). They hold only the patient ID, same as the NFC tags. The patients are in `supabase/seed.sql`, so they open on the cloud project and in demo mode. Location and status are as seeded; they change when someone transfers a patient or changes a status.
+
+<table>
+<tr><td align="center"><img src="docs/qr/HPT-7K3M9QX2.svg" width="140" alt="QR HPT-7K3M9QX2"><br><code>HPT-7K3M9QX2</code><br>Jan Kowalczyk, 54<br>Pneumonia<br>LAB · In treatment</td><td align="center"><img src="docs/qr/HPT-4QW8N2KD.svg" width="140" alt="QR HPT-4QW8N2KD"><br><code>HPT-4QW8N2KD</code><br>Maria Zielińska, 67<br>COPD exacerbation<br>ER · Admitted</td><td align="center"><img src="docs/qr/HPT-3HV6PQ8N.svg" width="140" alt="QR HPT-3HV6PQ8N"><br><code>HPT-3HV6PQ8N</code><br>Krystyna Mazur, 72<br>Heart failure<br>INT · Ready for discharge</td></tr>
+<tr><td align="center"><img src="docs/qr/HPT-8NC3ZT6R.svg" width="140" alt="QR HPT-8NC3ZT6R"><br><code>HPT-8NC3ZT6R</code><br>Piotr Lewandowski, 35<br>Radius fracture<br>ORT · In treatment</td><td align="center"><img src="docs/qr/HPT-9VG3HJ7N.svg" width="140" alt="QR HPT-9VG3HJ7N"><br><code>HPT-9VG3HJ7N</code><br>Barbara Kwiatkowska, 69<br>Stroke observation<br>NEU · Admitted</td><td align="center"><img src="docs/qr/HPT-5JW9KD4P.svg" width="140" alt="QR HPT-5JW9KD4P"><br><code>HPT-5JW9KD4P</code><br>Helena Dąbrowska, 81<br>Dehydration<br>INT · Admitted</td></tr>
+</table>
+
+Free codes: a nurse or doctor who scans one gets "Register patient" and can admit a new patient with that ID. Once someone does, the code opens that patient. `HPT-ZZZZZZZZ` stays unregistered on purpose: it is the "unknown ID" case from acceptance test 6.
+
+<table>
+<tr><td align="center"><img src="docs/qr/HPT-NEW00001.svg" width="140" alt="QR HPT-NEW00001"><br><code>HPT-NEW00001</code><br>Not in the database<br>Register a new patient</td><td align="center"><img src="docs/qr/HPT-NEW00002.svg" width="140" alt="QR HPT-NEW00002"><br><code>HPT-NEW00002</code><br>Not in the database<br>Register a new patient</td><td align="center"><img src="docs/qr/HPT-ZZZZZZZZ.svg" width="140" alt="QR HPT-ZZZZZZZZ"><br><code>HPT-ZZZZZZZZ</code><br>Never register it<br>Test: unknown ID</td></tr>
+</table>
+
+Printable cards with a spot for an NFC sticker: [tools/generate_tags](tools/generate_tags/README.md).
+
 ## Repository layout
 
 ```
