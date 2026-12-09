@@ -63,6 +63,8 @@ class FakeBackend implements HospitalBackend {
   List<Row> statusHistory = [];
   String location = 'ER';
   String status = 'admitted';
+  String nurseRole = 'nurse';
+  String nurseName = 'Anna Nowak';
   int version = 1;
   int fetches = 0;
   final calls = <(String, Map<String, dynamic>)>[];
@@ -79,7 +81,7 @@ class FakeBackend implements HospitalBackend {
     return HospitalRows(
       locations: [_loc('ER', 'Emergency', 0), _loc('CAR', 'Cardiology', 2)],
       profiles: [
-        _profile(nurseId, 'Anna Nowak', 'nurse'),
+        _profile(nurseId, nurseName, nurseRole),
         _profile(doctorId, 'Piotr Zając', 'doctor'),
         _profile(otherNurseId, 'Marek Kowal', 'nurse'),
       ],
@@ -413,6 +415,30 @@ void main() {
     expect((await repo.findByCode('HPT-7K3M9QX2'))?.id, patientId);
     expect(await repo.findByCode('HPT-00000000'), isNull);
     expect(backend.calls, isEmpty);
+  });
+
+  test('setStaffRole calls set_staff_role, then refetches', () async {
+    await repo.refresh();
+    final before = backend.fetches;
+    backend.rpcResult = {};
+    await repo.setStaffRole(otherNurseId, UserRole.doctor);
+    final (fn, params) = backend.calls.single;
+    expect(fn, 'set_staff_role');
+    expect(params, {'p_user_id': otherNurseId, 'p_role': 'doctor'});
+    expect(backend.fetches, before + 1);
+  });
+
+  test('setStaffRole: PT403 / PT422 become typed failures', () async {
+    backend.rpcError = const PostgrestException(message: 'x', code: 'PT403');
+    await expectLater(
+      repo.setStaffRole(otherNurseId, UserRole.admin),
+      throwsA(isA<ForbiddenFailure>()),
+    );
+    backend.rpcError = const PostgrestException(message: 'x', code: 'PT422');
+    await expectLater(
+      repo.setStaffRole(nurseId, UserRole.admin),
+      throwsA(isA<InvalidRequestFailure>()),
+    );
   });
 
   test('clear() on sign-out drops data and Realtime', () async {

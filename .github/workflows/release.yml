@@ -49,7 +49,23 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - run: flutter build apk --debug
+      # The release talks to the team's Supabase project. URL and publishable
+      # (anon) key are public by design, kept as repository variables
+      # (Settings → Secrets and variables → Actions → Variables). Never the
+      # service_role key. Without them the APK would silently run on demo
+      # data, so the release fails instead.
+      - name: Build APK on Supabase
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set repository variables SUPABASE_URL and SUPABASE_ANON_KEY (Settings → Secrets and variables → Actions → Variables)."
+            exit 1
+          fi
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-debug.apk "build/wardline-${RELEASE_TAG}-debug.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,5 +115,7 @@ jobs:
           prerelease: ${{ !startsWith(env.RELEASE_TAG, 'v1.0') }}
           files: dist/*.apk
           body: |
-            Debug APK for the demo. SIMULATION ONLY — fictional data.
+            Debug APK connected to the team's Supabase project. SIMULATION ONLY — fictional data.
+            Install: open this page on the Android phone, download the APK, allow "install unknown apps".
+            Test accounts: README → "Testing on phones".
             iOS: install from Xcode on a registered device (no signed IPA is published).

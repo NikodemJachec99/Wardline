@@ -89,6 +89,7 @@ class SupabaseHospitalBackend implements HospitalBackend {
       'patients',
       'location_history',
       'status_history',
+      'profiles', // role changes (0005)
     ]) {
       channel = channel.onPostgresChanges(
         event: PostgresChangeEvent.all,

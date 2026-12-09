@@ -1,11 +1,12 @@
-// Admin panel state. In production roles change through an Edge Function
-// (service role on the server, never in the app). The demo has no such
-// endpoint, so a saved role is kept here, on this device only, and the UI
+// Admin panel state. On Supabase a role change is the RPC `set_staff_role`
+// (migration 0005, admin only, checked on the server). On demo data there is
+// no server, so a saved role is kept here, on this device only, and the UI
 // says so.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/state/providers.dart';
+import '../../../data/supabase/supabase_hospital_repository.dart';
 import '../../../domain/models.dart';
 
 final staffRoleOverridesProvider =
@@ -17,8 +18,14 @@ class StaffRoleOverrides extends Notifier<Map<String, UserRole>> {
   @override
   Map<String, UserRole> build() => const {};
 
-  /// Simulated round trip, then the new role. Returns when "saved".
+  /// Returns once the role is saved. Supabase: after the server answered
+  /// (throws a WlFailure otherwise). Demo: after a simulated round trip.
   Future<void> save(String staffId, UserRole role) async {
+    final repo = ref.read(hospitalRepositoryProvider);
+    if (repo is SupabaseHospitalRepository) {
+      await repo.setStaffRole(staffId, role);
+      return;
+    }
     final latency =
         ref.read(demoRepositoryProvider)?.knobs.latency ??
         const Duration(seconds: 1);
@@ -27,7 +34,8 @@ class StaffRoleOverrides extends Notifier<Map<String, UserRole>> {
   }
 }
 
-/// Staff with simulated role changes applied.
+/// Staff with simulated (demo) role changes applied. On Supabase the map
+/// stays empty and roles come straight from `profiles`.
 final adminStaffProvider = Provider<List<StaffMember>>((ref) {
   final overrides = ref.watch(staffRoleOverridesProvider);
   return [

@@ -19,6 +19,7 @@
 | `0002_rls.sql` | read policies for `authenticated` on all 5 tables, all grants revoked from `anon`, write grants revoked from `authenticated` (PLAN §5.2). Append-only history: UPDATE/DELETE/TRUNCATE on both history tables fail with `PT403` for everyone, incl. the owner and `service_role` (#28) | #27, #28 |
 | `0003_rpc.sql` | `transfer_patient`, `set_patient_status` (PLAN §5.3) | #29, #30 |
 | `0004_realtime.sql` | `patients`, `location_history`, `status_history` w publikacji `supabase_realtime` (PLAN §5.4). Realtime stosuje polityki SELECT z `0002` | #42 |
+| `0005_admin_roles.sql` | RPC `set_staff_role` (tylko admin, nie własna rola, kończy sesje osoby) + `profiles` w Realtime. Zamiast Edge Function z PLAN 9.3: ta sama gwarancja, bez klucza `service_role`, testowane pgTAP | PLAN 9.3 |
 
 RLS is on since `0001`. With `0002_rls.sql`, signed-in staff (`authenticated`) read all 5 tables and write nothing directly: a REST `PATCH /rest/v1/patients` fails with `permission denied` (42501). `anon` has no privileges at all. Writes go only through the `SECURITY DEFINER` RPCs in `0003`. Tests: `supabase/tests/0002_rls_test.sql`.
 
@@ -30,7 +31,7 @@ Supabase, organizacja zespołu, projekt **Wardline**:
 - URL: `https://fqbyyrsmmhyvlakacioj.supabase.co`
 - Klucz `anon` (publishable) bierzecie z panelu (Project Settings › API) do `app/.env.json`. `service_role` nigdy do aplikacji ani do repo.
 
-Wgrane wszystkie: `0001`–`0004` (wersje w historii migracji = numery plików). Nowe migracje po merge'u:
+Wgrane wszystkie: `0001`–`0005` (wersje w historii migracji = numery plików). Nowe migracje po merge'u:
 
 ```bash
 supabase link --project-ref fqbyyrsmmhyvlakacioj
@@ -46,7 +47,7 @@ Konta testowe w chmurze: `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` z panelu w
 - Logowanie: Supabase Auth (e-mail + hasło), potem wiersz z `profiles`. Konto bez profilu = brak dostępu. Sesja wraca po restarcie aplikacji.
 - Odczyt: 5 tabel po zalogowaniu (RLS), historia: ostatnie 1000 wpisów każdej tabeli.
 - Zapis: tylko RPC. `PT409` → refetch i ekran konfliktu z ostatnim zdarzeniem, bez retry. Brak odpowiedzi w 10 s → `TimeoutFailure` z tym samym `client_request_id` ("Check status").
-- Realtime: zmiana w `patients` / historii → refetch (debounce 250 ms). Zerwany kanał = offline; po powrocie pełny refetch.
+- Realtime: zmiana w `patients` / historii / `profiles` → refetch (debounce 250 ms). Zmieniona własna rola → wylogowanie. Zerwany kanał = offline; po powrocie pełny refetch.
 - Kod: `app/lib/data/supabase/`, `app/lib/data/auth/`. Testy: `app/test/data/supabase_*_test.dart`.
 
 ### Kontrakt RPC
@@ -58,7 +59,10 @@ transfer_patient(p_patient_id uuid, p_to text, p_expected_version int,
                  p_request_id uuid, p_identified_by text default null)   -- tylko nurse
 set_patient_status(p_patient_id uuid, p_status patient_status, p_expected_version int,
                    p_request_id uuid, p_reason text default null)        -- tylko doctor
+set_staff_role(p_user_id uuid, p_role user_role)                     -- tylko admin (0005)
 ```
+
+`set_staff_role`: `PT403` nie admin, `PT422` własna rola, `PT404` nieznana osoba. Ta sama rola drugi raz = no-op. Prawdziwa zmiana usuwa sesje osoby (`auth.sessions`), aplikacja tej osoby wylogowuje się od razu po sygnale Realtime.
 
 | Kod | Kiedy |
 |---|---|
@@ -92,7 +96,15 @@ bash tools/seed_accounts/seed_accounts.sh
 - URL i klucz `service_role` skrypt bierze z `supabase status` (lokalnie) albo z `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`.
 - Hasła i klucz tylko w `.env.local` albo w zmiennych środowiskowych. `.env.*` jest w `.gitignore`. **Nigdy w repo.**
 - Można puszczać wielokrotnie: istniejące konto dostaje nowe hasło i zaktualizowany profil.
-- Rolę nadaje tylko ten skrypt (service role) albo admin. Aplikacja nie ma ścieżki do zmiany roli; brak polityki UPDATE dochodzi w `0002_rls.sql` (#27).
+- Rolę nadaje ten skrypt (service role) albo admin w aplikacji przez `set_staff_role` (0005). Bezpośredni UPDATE na `profiles` nie przejdzie (`0002_rls.sql`).
+
+**Chmura, hasła do testów na telefonach:** decyzją zespołu (9 grudnia 2026) wszystkie pięć kont ma wspólne hasło z README ("Testing on phones"), bo repo jest publiczne i to tylko konta testowe na fikcyjnych danych. Zmiana hasła wszystkim (SQL Editor w panelu albo MCP):
+
+```sql
+update auth.users
+   set encrypted_password = extensions.crypt('NOWE-HASLO', extensions.gen_salt('bf', 10))
+ where email like '%@wardline.test';
+```
 - `home_location` ustawia się tylko wtedy, gdy oddział już istnieje (seed oddziałów to #19).
 
 ## iOS: NFC entitlement (issue #11)

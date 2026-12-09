@@ -141,3 +141,10 @@ Strings taken from the artboards (or written where no artboard had one) while bu
 | `profile.signInAs` | Sign in as |
 | `demo.needsConnection` | Needs a connection |
 | `admin.tag.writing` | Writing… keep the tag still |
+| `admin.role.saved` | {name} is now {role} |
+| `admin.role.saved.body` | Signed out on their devices |
+| `admin.role.saved.sim` | Simulation · saved on this device only |
+| `admin.role.note` | Applies immediately and signs the person out. |
+| `admin.role.note.sim` | Applies immediately and signs the person out. Simulation: saved on this device only. |
+| `admin.role.failed` | Role not saved |
+| `admin.role.failed.body` | Check the connection and try again. |
