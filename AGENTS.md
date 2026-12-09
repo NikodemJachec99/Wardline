@@ -4,7 +4,7 @@
 
 ## Design jest obowiązkowy
 
-Każda zmiana dotykająca UI, tekstów, ekranów, widgetów, animacji, nawigacji, dostępności albo flow użytkownika **musi** być zgodna z designem Wardline. Zanim zaczniesz, przeczytaj:
+**Zawsze, przy każdym rozwijaniu tej aplikacji** (UI, teksty, ekrany, widgety, animacje, nawigacja, dostępność, flow użytkownika, a także backend, testy, review PR i planowanie issue), najpierw wczytujesz skill `wardline-design`. Każda zmiana **musi** być zgodna z designem Wardline. Zanim zaczniesz, przeczytaj:
 
 1. `.agents/skills/wardline-design/SKILL.md`: zasady, hierarchia źródeł, czego nie wolno.
 2. `.agents/skills/wardline-design/topology.md`: ekran → artboard → spec → ścieżka w kodzie.
