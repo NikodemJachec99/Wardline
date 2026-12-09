@@ -22,11 +22,13 @@ Options:
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--input FILE` | `app/assets/demo/sample-data.json` | Patients from JSON (demo data format) or from CSV with columns `patient_code,name`. |
+| `--input FILE` | `supabase/seed.sql` | Patients from the seed (`.sql`), from JSON in the demo data format, or from CSV with columns `patient_code,name`. |
 | `--out DIR` | `tools/generate_tags/out` | Where to write the output. |
 | `--csv-only` | off | CSV only, no PDF (does not need `reportlab`). |
 
-By default patients come from the app's demo data, so the printed codes open patients in demo mode. Once `supabase/seed.sql` exists, export the patients to CSV and pass it with `--input`, for example:
+By default patients come from `supabase/seed.sql`: the 30 fictional patients seeded in the Supabase project (#19), so every printed card opens a real record on the phones. `--input app/assets/demo/sample-data.json` prints only the 12 patients of the app's offline demo data (the same first 12 codes).
+
+If the cloud data ever differs from the seed, export it to CSV and pass it with `--input`:
 
 ```sql
 \copy (select patient_code, first_name || ' ' || last_name as name from patients order by patient_code) to 'patients.csv' csv header
