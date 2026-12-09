@@ -28,6 +28,7 @@ Nowy projekt w chmurze od zera (np. drugi zespół albo projekt „demo”):
 | `0003_rpc.sql` | `transfer_patient`, `set_patient_status` (PLAN §5.3) | #29, #30 |
 | `0004_realtime.sql` | `patients`, `location_history`, `status_history` w publikacji `supabase_realtime` (PLAN §5.4). Realtime stosuje polityki SELECT z `0002` | #42 |
 | `0005_admin_roles.sql` | RPC `set_staff_role` (tylko admin, nie własna rola, kończy sesje osoby) + `profiles` w Realtime. Zamiast Edge Function z PLAN 9.3: ta sama gwarancja, bez klucza `service_role`, testowane pgTAP | PLAN 9.3 |
+| `0006_service_role_grants.sql` | granty tabel dla `service_role`. Nowe projekty Supabase ich nie dają domyślnie i wtedy `seed_accounts.sh` dostaje 403. Tam, gdzie granty już są, nic nie zmienia | #18 |
 
 RLS is on since `0001`. With `0002_rls.sql`, signed-in staff (`authenticated`) read all 5 tables and write nothing directly: a REST `PATCH /rest/v1/patients` fails with `permission denied` (42501). `anon` has no privileges at all. Writes go only through the `SECURITY DEFINER` RPCs in `0003`. Tests: `supabase/tests/0002_rls_test.sql`.
 
@@ -106,6 +107,8 @@ bash tools/seed_accounts/seed_accounts.sh
 - URL i klucz `service_role` skrypt bierze z `supabase status` (lokalnie) albo z `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`.
 - Hasła i klucz tylko w `.env.local` albo w zmiennych środowiskowych. `.env.*` jest w `.gitignore`. **Nigdy w repo.**
 - Można puszczać wielokrotnie: istniejące konto dostaje nowe hasło i zaktualizowany profil.
+- Windows: uruchamiaj z **Git Bash**, nie przez `bash` w PowerShellu (to WSL). Potrzebny `jq` (`winget install jqlang.jq`). JSON idzie do curla przez stdin, bo natywny curl na Windows psuje w argumentach polskie znaki i "–".
+- 403 na `locations` / `profiles` = projekt bez grantów dla `service_role`: wgraj `0006_service_role_grants.sql`.
 - Rolę nadaje ten skrypt (service role) albo admin w aplikacji przez `set_staff_role` (0005). Bezpośredni UPDATE na `profiles` nie przejdzie (`0002_rls.sql`).
 
 **Chmura, hasła do testów na telefonach:** decyzją zespołu (9 grudnia 2026) wszystkie pięć kont ma wspólne hasło z README ("Testing on phones"), bo repo jest publiczne i to tylko konta testowe na fikcyjnych danych. Zmiana hasła wszystkim (SQL Editor w panelu albo MCP):
