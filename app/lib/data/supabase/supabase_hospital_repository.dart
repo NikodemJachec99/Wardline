@@ -22,10 +22,16 @@ class SupabaseHospitalRepository implements HospitalRepository {
     this.realtimeDebounce = const Duration(milliseconds: 250),
     this.rpcTimeoutAfter = rpcTimeout,
     this._cache,
+    Stream<bool>? network,
   }) : _clock = clock ?? DateTime.now {
     _current = _empty();
     _subs.add(_backend.changes.listen((_) => _scheduleRefresh()));
     _subs.add(_backend.connection.listen(_onConnection));
+    // Device network (#49): offline at once, and back online = refetch even
+    // when the Realtime channel never noticed the drop.
+    if (network != null) {
+      _subs.add(network.distinct().listen(_onConnection));
+    }
   }
 
   final HospitalBackend _backend;
@@ -177,12 +183,32 @@ class SupabaseHospitalRepository implements HospitalRepository {
     }
   }
 
+  /// Realtime channel or device network changed. Down = offline at once.
+  /// Up = full refetch first (Realtime does not replay missed events, and an
+  /// interface that is up may still have no internet); live only after the
+  /// server answered.
   void _onConnection(bool up) {
     if (!_active) return;
-    final wasDown = !_channelUp;
-    _channelUp = up;
-    if (!_online.isClosed) _online.add(up);
-    if (up && wasDown) unawaited(_quietRefresh());
+    if (!up) {
+      _channelUp = false;
+      if (!_online.isClosed) _online.add(false);
+      return;
+    }
+    if (_channelUp) return;
+    unawaited(_reconnect());
+  }
+
+  Future<void> _reconnect() async {
+    try {
+      final older = _inFlight;
+      if (older != null) await older.catchError((Object _) {});
+      await refresh();
+    } on WlFailure {
+      return; // still no server: stay offline, the next signal tries again
+    }
+    if (_channelUp || !_active) return;
+    _channelUp = true;
+    if (!_online.isClosed) _online.add(true);
   }
 
   /// Sign-out: stop Realtime and forget everything (RLS data of that user).
